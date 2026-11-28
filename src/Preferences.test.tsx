@@ -142,6 +142,7 @@ describe("Preferences", () => {
     expect(tabStops()).toEqual([0, -1, -1]);
 
     people.focus();
+    expect(document.activeElement).toBe(people);
     fireEvent.keyDown(people, { key: "ArrowDown" });
     expect(document.activeElement).toBe(blocked);
     expect(selected()).toEqual([false, true, false]);
@@ -193,11 +194,11 @@ describe("Preferences", () => {
     await open(view([MAYA]));
     const settings = tab(/^Settings/);
     fireEvent.click(settings);
-    settings.focus();
     takeShownPerson.mockResolvedValueOnce(1);
     await act(async () => linkCame());
     // The link's person is asked for in the background: wait until People is selected.
     await waitFor(() => expect(tab(/^People/).getAttribute("aria-selected")).toBe("true"));
+    expect(document.activeElement).toBe(settings);
     // Down from Settings, where focus is, wraps round to People; not on from People to Blocked dates.
     fireEvent.keyDown(settings, { key: "ArrowDown" });
     expect(document.activeElement).toBe(tab(/^People/));
