@@ -104,6 +104,7 @@ struct PeopleArgs {
 enum GuideStep {
     SignIn,
     Import,
+    Ready,
 }
 
 #[derive(Deserialize)]
@@ -313,7 +314,8 @@ impl App {
             self.data = before;
             return Err(e);
         }
-        self.data.settle_guide();
+        self.data
+            .settle_guide(matches!(cmd, "add_person" | "add_people"));
         self.data.stamp(&before, (self.clock)());
         if self.data != before {
             if let Err(e) = self.store.save(&self.data) {
@@ -349,6 +351,7 @@ impl App {
                 match p.step {
                     GuideStep::SignIn => d.guide.sign_in = true,
                     GuideStep::Import => d.guide.import = true,
+                    GuideStep::Ready => d.guide.ready = true,
                 }
             }
             "update_person" => {
@@ -461,7 +464,7 @@ impl App {
         let before = self.data.clone();
         let caught_up = self.data.catch_up(today);
         let changed = self.data.sync_pulled(got, cursor, today) || caught_up;
-        self.data.settle_guide();
+        self.data.settle_guide(false);
         self.save_or_undo(before)?;
         Ok(changed)
     }

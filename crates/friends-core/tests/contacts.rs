@@ -260,14 +260,20 @@ fn a_very_long_name_on_a_card_is_cut_to_fit() {
 fn a_new_list_starts_the_guide_and_an_old_one_has_finished_it() {
     let (app, _) = app("guide-new");
     let view = serde_json::to_value(app.view(today())).unwrap();
-    assert_eq!(view["guide"], json!({"signIn": false, "import": false}));
+    assert_eq!(
+        view["guide"],
+        json!({"signIn": false, "import": false, "ready": false})
+    );
 
     // A file saved before the guide existed: its user has been here before.
     let path = temp_file("guide-old");
     fs::write(&path, r#"{"version": 3, "people": [], "blocked": []}"#).unwrap();
     let old = App::open(Store::new(&path)).unwrap();
     let view = serde_json::to_value(old.view(today())).unwrap();
-    assert_eq!(view["guide"], json!({"signIn": true, "import": true}));
+    assert_eq!(
+        view["guide"],
+        json!({"signIn": true, "import": true, "ready": true})
+    );
 }
 
 #[test]
@@ -277,15 +283,75 @@ fn each_step_of_the_guide_is_remembered_once_done() {
         .call("finish_guide", json!({"step": "signIn"}), today())
         .unwrap();
     let json = serde_json::to_value(&view).unwrap();
-    assert_eq!(json["guide"], json!({"signIn": true, "import": false}));
+    assert_eq!(
+        json["guide"],
+        json!({"signIn": true, "import": false, "ready": false})
+    );
+    app.call(
+        "add_person",
+        json!({"name": "Ada", "frequencyDays": 30, "lastConnected": "2026-08-19"}),
+        today(),
+    )
+    .unwrap();
+    // Added here: the last page waits to be seen.
+    let json = serde_json::to_value(app.view(today())).unwrap();
+    assert_eq!(json["guide"]["ready"], json!(false));
     app.call("finish_guide", json!({"step": "import"}), today())
+        .unwrap();
+    app.call("finish_guide", json!({"step": "ready"}), today())
         .unwrap();
     let again = App::open(Store::new(&path)).unwrap();
     let json = serde_json::to_value(again.view(today())).unwrap();
-    assert_eq!(json["guide"], json!({"signIn": true, "import": true}));
+    assert_eq!(
+        json["guide"],
+        json!({"signIn": true, "import": true, "ready": true})
+    );
     assert!(app
         .call("finish_guide", json!({"step": "other"}), today())
         .is_err());
+}
+
+#[test]
+fn the_last_page_of_the_guide_shows_only_after_people_were_added() {
+    // Skipping Contacts with nobody in the list: there's nothing to be set up for, so the guide is over.
+    let (mut skipped, _) = app("guide-skip");
+    skipped
+        .call("finish_guide", json!({"step": "signIn"}), today())
+        .unwrap();
+    let view = skipped
+        .call("finish_guide", json!({"step": "import"}), today())
+        .unwrap();
+    let json = serde_json::to_value(&view).unwrap();
+    assert_eq!(
+        json["guide"],
+        json!({"signIn": true, "import": true, "ready": true})
+    );
+
+    // Adding people finishes Contacts by itself, and leaves the last page ("You're set") to show.
+    let (mut added, _) = app("guide-added");
+    let view = added
+        .call("add_people", json!({"people": [{"name": "Ada", "frequencyDays": 30}], "lastConnected": "2026-08-19"}), today())
+        .unwrap();
+    let json = serde_json::to_value(&view).unwrap();
+    assert_eq!(json["guide"]["import"], json!(true));
+    assert_eq!(json["guide"]["ready"], json!(false));
+}
+
+#[test]
+fn a_guide_saved_before_its_last_page_existed_doesnt_show_it() {
+    // Saved by an older version, mid-guide or done: the "You're set" page is behind them.
+    let path = temp_file("guide-two-steps");
+    fs::write(
+        &path,
+        r#"{"version": 3, "people": [], "blocked": [], "guide": {"signIn": true, "import": false}}"#,
+    )
+    .unwrap();
+    let app = App::open(Store::new(&path)).unwrap();
+    let view = serde_json::to_value(app.view(today())).unwrap();
+    assert_eq!(
+        view["guide"],
+        json!({"signIn": true, "import": false, "ready": true})
+    );
 }
 
 #[test]
@@ -306,7 +372,10 @@ fn a_list_started_over_after_a_damaged_file_skips_the_guide() {
     let app = App::open(Store::new(&path)).unwrap();
     let view = serde_json::to_value(app.view(today())).unwrap();
     assert!(view["unreadableFile"].is_string());
-    assert_eq!(view["guide"], json!({"signIn": true, "import": true}));
+    assert_eq!(
+        view["guide"],
+        json!({"signIn": true, "import": true, "ready": true})
+    );
 }
 
 #[test]
@@ -363,6 +432,9 @@ fn people_synced_down_finish_the_import_step() {
     };
     app.sync_pulled(&got, 5, today()).unwrap();
     assert!(app.view(today()).guide.import);
+    // A list brought down from the account wasn't just added: "You're set" (counted as in touch
+    // today) isn't true of it, so the guide is over.
+    assert!(app.view(today()).guide.ready);
 }
 
 #[test]

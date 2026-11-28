@@ -52,9 +52,16 @@ export interface Guide {
   signIn: boolean;
   /** Adding people from Contacts: added, skipped, or the list already had people. */
   import: boolean;
+  /** The last page, "You're set": seen, or skipped along with Contacts while the list was empty. */
+  ready: boolean;
 }
 
 export type GuideStep = keyof Guide;
+
+/** Every step of the guide is behind you (as the core's `Guide::is_done`). */
+export function guideDone(guide: Guide): boolean {
+  return Object.values(guide).every(Boolean);
+}
 
 export interface View {
   today: IsoDate;

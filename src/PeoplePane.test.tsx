@@ -14,6 +14,7 @@ vi.mock("./api", async (orig) => ({
     updatePerson: (p: unknown) => updatePerson(p),
     deletePeople: (ids: number[]) => deletePeople(ids),
     markDone: (id: number) => markDone(id),
+    listContacts: () => Promise.resolve({ status: "notAsked" }),
   },
 }));
 
@@ -65,7 +66,7 @@ function view(people: Person[]): View {
     blocked: [],
     settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
     unreadableFile: null,
-    guide: { signIn: true, import: true },
+    guide: { signIn: true, import: true, ready: true },
   };
 }
 
@@ -98,6 +99,20 @@ describe("PeoplePane", () => {
   it("says when nobody has been added yet", () => {
     render(<PeoplePane view={view([])} />);
     expect(screen.getByText("Nobody yet")).toBeTruthy();
+  });
+
+  it("offers Contacts from the empty list, and Cancel goes back to the list, not to Add person", async () => {
+    render(<PeoplePane view={view([])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add from Contacts" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("Nobody yet")).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Add person" })).toBeNull();
+  });
+
+  it("offers adding by name from the empty list", () => {
+    render(<PeoplePane view={view([])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add by name" }));
+    expect(screen.getByRole("form", { name: "Add person" })).toBeTruthy();
   });
 
   it("disables Add person while the name is empty or only spaces", async () => {

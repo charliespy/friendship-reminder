@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, type ContactList } from "./api";
 import { Avatar } from "./components/Avatar";
+import { LineSymbol } from "./components/LineSymbol";
 import { FREQUENCIES } from "./format";
 import { useFocusWhenGone } from "./useFocusWhenGone";
 import { useAction } from "./useView";
@@ -66,10 +67,13 @@ function onPhone(): boolean {
 }
 
 export function ContactPicker({
+  guide = false,
   closeLabel,
   onClose,
   onAdded,
 }: {
+  /** In the first-run guide: the page's own heading says what this is, so the explanation has none. */
+  guide?: boolean;
   /** "Cancel" from Add person, "Skip" in the guide. */
   closeLabel: string;
   onClose: () => void;
@@ -175,6 +179,58 @@ export function ContactPicker({
   );
 
   if (loaded.status === "notAsked") {
+    const asks = phone
+      ? "Next, iOS asks whether to share your contacts. You can share all of them, or choose just the people you want."
+      : "Next, macOS asks whether Friendship Reminder may use your contacts.";
+    const continueButton = (
+      <button type="button" className="btn btn-primary" autoFocus={!phone} data-focus onClick={() => again(true)}>
+        Continue
+      </button>
+    );
+    if (guide) {
+      // The guide's page has the heading: here, what the app does with Contacts, as two rows, then
+      // the buttons (on iPhone, stacked at full width with Continue on top, as iOS's setup pages).
+      return (
+        <div className="picker-explain-guide" role="region" aria-label="Contacts" ref={region} {...swap}>
+          <ul className="guide-how">
+            <li>
+              <LineSymbol>
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6" />
+              </LineSymbol>
+              <div>
+                <strong>Reads only names</strong>
+                <span>Not phone numbers, emails, or anything else on the card.</span>
+              </div>
+            </li>
+            <li>
+              <LineSymbol>
+                <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+                <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+              </LineSymbol>
+              <div>
+                <strong>Adds a link to their card</strong>
+                <span>On each person you add, it opens them in Friendship Reminder.</span>
+              </div>
+            </li>
+          </ul>
+          <div className="guide-actions">
+            <p className="hint guide-note">{asks}</p>
+            {phone ? (
+              <>
+                {continueButton}
+                {closeButton}
+              </>
+            ) : (
+              <div className="form-actions">
+                {closeButton}
+                {continueButton}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="card picker" role="region" aria-label="Contacts" ref={region} {...swap}>
         <div className="picker-message picker-explain">
@@ -183,17 +239,11 @@ export function ContactPicker({
             Friendship Reminder reads only names. On the card of each person you add, it puts a link back to them in the
             app.
           </p>
-          <p className="muted">
-            {phone
-              ? "Next, iOS asks whether to share your contacts. You can share all of them, or choose just the people you want."
-              : "Next, macOS asks whether Friendship Reminder may use your contacts."}
-          </p>
+          <p className="muted">{asks}</p>
         </div>
         <div className="form-actions picker-actions">
           {closeButton}
-          <button type="button" className="btn btn-primary" autoFocus={!phone} data-focus onClick={() => again(true)}>
-            Continue
-          </button>
+          {continueButton}
         </div>
       </div>
     );
@@ -262,6 +312,9 @@ export function ContactPicker({
             placeholder="Search contacts"
             aria-label="Search contacts"
           />
+          <p className="hint picker-rule">
+            Everyone you add counts as in touch today, so their first reminder comes one round from now.
+          </p>
         </div>
       )}
       {contacts.length === 0 ? (
@@ -330,7 +383,7 @@ export function ContactPicker({
               ? loaded.limited
                 ? "Everyone you've shared from Contacts is in your list already."
                 : "Everyone in Contacts is in your list already."
-              : "Pick how often for each person you tick. Each counts as in touch today, so their first reminder comes one round from now."}
+              : "Tick someone to pick how often to be in touch with them."}
         </p>
         {chosen && (
           <button type="button" className="btn btn-quiet picker-more" onClick={() => setChosen(null)}>

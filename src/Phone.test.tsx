@@ -45,7 +45,7 @@ function view(people: Person[]): View {
     blocked: [],
     settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
     unreadableFile: null,
-    guide: { signIn: true, import: true },
+    guide: { signIn: true, import: true, ready: true },
   };
 }
 
@@ -72,7 +72,7 @@ describe("Phone", () => {
   it("points to the People tab when nobody is added yet", async () => {
     getView.mockResolvedValue(view([]));
     render(<Phone />);
-    expect(await screen.findByText("Add the people you want to keep up with in People.")).toBeTruthy();
+    expect(await screen.findByText("Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Today" })).toBeTruthy();
   });
 

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Person, View } from "./api";
+import type { NotificationAccess, Person, View } from "./api";
 import { NotifyCard } from "./NotifyCard";
 import type { NotificationAccessState } from "./useNotificationAccess";
 
@@ -11,12 +11,12 @@ function view(people: Person[], notifications = true): View {
     blocked: [],
     settings: { dayToggle: "weekendsOnly", customDays: ["sat", "sun"], notifications },
     unreadableFile: null,
-    guide: { signIn: true, import: true },
+    guide: { signIn: true, import: true, ready: true },
   };
 }
 
 const someone = { id: 1, name: "Maya Chen" } as Person;
-const allow = vi.fn<() => Promise<void>>();
+const allow = vi.fn<() => Promise<NotificationAccess | null>>();
 
 function notify(more: Partial<NotificationAccessState> = {}): NotificationAccessState {
   return { access: "notAsked", allow, busy: false, error: null, ...more };

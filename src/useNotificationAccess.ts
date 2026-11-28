@@ -38,8 +38,11 @@ export function useNotificationAccess() {
     };
   }, []);
 
-  /** Shows iOS's question (the first time) and keeps the answer: busy meanwhile, and the error kept. */
-  const allow = useCallback(async () => {
+  /**
+   * Shows iOS's question (the first time) and keeps the answer: busy meanwhile, and the error kept.
+   * Resolves to the answer, or null when asking failed.
+   */
+  const allow = useCallback(async (): Promise<NotificationAccess | null> => {
     setBusy(true);
     setError(null);
     try {
@@ -47,8 +50,10 @@ export function useNotificationAccess() {
       // The user's answer wins over any read started while iOS was asking.
       ++latest.current;
       setAccess(answer);
+      return answer;
     } catch (e) {
       setError(errorMessage(e));
+      return null;
     } finally {
       setBusy(false);
     }

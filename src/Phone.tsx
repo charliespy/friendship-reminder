@@ -3,6 +3,7 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BlockedPane } from "./BlockedPane";
+import { PEOPLE_SYMBOL } from "./components/symbols";
 import { formatDay } from "./date";
 import { WithGuide } from "./Guide";
 import { ReachOut } from "./Dropdown";
@@ -24,14 +25,7 @@ const ICONS: Record<Tab, ReactNode> = {
       <path d="m9 15 2 2 4-4" />
     </>
   ),
-  people: (
-    <>
-      <circle cx="9" cy="8.5" r="3.25" />
-      <path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5" />
-      <circle cx="16.5" cy="9" r="2.5" />
-      <path d="M16.5 14.5c2.3 0 4 1.3 4.5 4" />
-    </>
-  ),
+  people: PEOPLE_SYMBOL,
   blocked: (
     <>
       <rect x="3.5" y="5" width="17" height="15" rx="3" />
@@ -118,7 +112,17 @@ export function Phone() {
                     </div>
                   </header>
                   <NotifyCard view={view} notify={notify} afterClose={() => document.getElementById("today-title")} />
-                  <ReachOut view={view} addHint="Add the people you want to keep up with in People." />
+                  <ReachOut
+                    view={view}
+                    addHint={
+                      <>
+                        Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.
+                        <button type="button" className="btn btn-outline empty-action" onClick={() => open("people")}>
+                          Add people
+                        </button>
+                      </>
+                    }
+                  />
                 </section>
               ) : t.id === "people" ? (
                 <PeoplePane view={view} shown={shown} />
@@ -158,7 +162,7 @@ export function Phone() {
   // A new user sees the first-run guide in place of the tabs; then Today's heading (or People's Add
   // person, when a contact card's link opened People meanwhile).
   return view ? (
-    <WithGuide view={view} phone landing={tab === "people" ? "add-person" : "today-title"}>
+    <WithGuide view={view} phone notify={notify} landing={tab === "people" ? "add-person" : "today-title"}>
       {app}
     </WithGuide>
   ) : (

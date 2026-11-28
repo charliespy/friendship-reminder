@@ -184,8 +184,9 @@ const HIGHLIGHT_MS = 2500;
 /** `shown`: a person to bring into view, opened from their contact card. */
 export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown | null }) {
   const [adding, setAdding] = useState(false);
-  // Add person's "Import from Contacts": the picker in place of the form.
-  const [importing, setImporting] = useState(false);
+  // The picker in place of the form: from Add person's "Import from Contacts" (Cancel goes back to
+  // the form), or straight from the empty list's "Add from Contacts" (Cancel goes back to the list).
+  const [importing, setImporting] = useState<false | "fromForm" | "direct">(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [confirming, setConfirming] = useState(false);
@@ -325,7 +326,11 @@ export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown |
           <div className="form-card-spacing">
             <ContactPicker
               closeLabel="Cancel"
-              onClose={() => setImporting(false)}
+              onClose={() =>
+                importing === "direct"
+                  ? ((returnFocus.current = "add"), setImporting(false), setAdding(false))
+                  : setImporting(false)
+              }
               onAdded={() => ((returnFocus.current = "add"), setImporting(false), setAdding(false))}
             />
           </div>
@@ -336,7 +341,7 @@ export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown |
             submitLabel="Add person"
             onSubmit={(d) => api.addPerson(d)}
             onCancel={() => ((returnFocus.current = "add"), setAdding(false))}
-            onImport={() => setImporting(true)}
+            onImport={() => setImporting("fromForm")}
           />
         ))}
 
@@ -394,6 +399,22 @@ export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown |
           <div className="card empty">
             <strong>Nobody yet</strong>
             Add someone, and Friendship Reminder will remind you when it's time to reach out.
+            <span className="empty-actions">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => (setAdding(true), setImporting("direct"), setEditing(null))}
+              >
+                Add from Contacts
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => (setAdding(true), setImporting(false), setEditing(null))}
+              >
+                Add by name
+              </button>
+            </span>
           </div>
         )
       ) : (

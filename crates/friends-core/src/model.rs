@@ -81,12 +81,17 @@ pub struct Guide {
     pub sign_in: bool,
     /// Adding people from Contacts: added, skipped, or the list already had people.
     pub import: bool,
+    /// The last page, "You're set" (the first reminder, and on iPhone turning reminders on): seen,
+    /// or skipped along with Contacts while the list was empty. A guide saved before this page
+    /// existed has it behind it.
+    #[serde(default = "yes")]
+    pub ready: bool,
 }
 
 impl Guide {
     /// Every step is behind you.
     pub fn is_done(&self) -> bool {
-        self.sign_in && self.import
+        self.sign_in && self.import && self.ready
     }
 
     /// A file from before the guide existed belongs to someone who has used the app already.
@@ -94,6 +99,7 @@ impl Guide {
         Guide {
             sign_in: true,
             import: true,
+            ready: true,
         }
     }
 }
@@ -237,6 +243,7 @@ impl Default for Data {
             guide: Guide {
                 sign_in: false,
                 import: false,
+                ready: false,
             },
         }
     }
@@ -671,10 +678,18 @@ impl Data {
         Ok(())
     }
 
-    /// A list with people in it is past the guide's import step (people added, or synced down).
-    pub fn settle_guide(&mut self) {
+    /// Moves the guide past the steps that no longer apply. A list with people in it is past the
+    /// Contacts step. People just added here leave the last page ("You're set") to show; people
+    /// brought down from the account weren't just added, so it doesn't apply to them. An empty list
+    /// past Contacts (skipped) has nothing to be set up for either.
+    pub fn settle_guide(&mut self, added_here: bool) {
         if !self.people.is_empty() {
+            if !self.guide.import && !added_here {
+                self.guide.ready = true;
+            }
             self.guide.import = true;
+        } else if self.guide.import {
+            self.guide.ready = true;
         }
     }
 
