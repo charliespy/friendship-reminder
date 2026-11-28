@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Person, View } from "./api";
 
@@ -7,6 +7,7 @@ const onViewChanged = vi.fn<(f: (v: View) => void) => Promise<() => void>>();
 const getLaunchAtLogin = vi.fn<() => Promise<boolean>>();
 const setDayToggle = vi.fn<(t: string, d?: string[]) => Promise<View>>();
 const takeShownPerson = vi.fn<() => Promise<number | null>>();
+const onShowPerson = vi.fn<(f: () => void) => Promise<() => void>>();
 
 vi.mock("./api", async (orig) => ({
   ...(await orig<typeof import("./api")>()),
@@ -18,7 +19,7 @@ vi.mock("./api", async (orig) => ({
     getAccount: () => Promise.resolve({ status: "signedOut", warning: null }),
     onAccountChanged: () => Promise.resolve(() => {}),
     takeShownPerson: () => takeShownPerson(),
-    onShowPerson: () => Promise.resolve(() => {}),
+    onShowPerson: (f: () => void) => onShowPerson(f),
   },
 }));
 
@@ -77,7 +78,8 @@ const panel = (id: string) => document.getElementById(`pane-${id}`)!;
 afterEach(cleanup);
 
 beforeEach(() => {
-  for (const f of [getView, onViewChanged, getLaunchAtLogin, takeShownPerson]) f.mockReset();
+  for (const f of [getView, onViewChanged, getLaunchAtLogin, takeShownPerson, onShowPerson]) f.mockReset();
+  onShowPerson.mockResolvedValue(() => {});
   onViewChanged.mockResolvedValue(() => {});
   takeShownPerson.mockResolvedValue(null);
   getLaunchAtLogin.mockResolvedValue(false);
@@ -130,14 +132,89 @@ describe("Preferences", () => {
     }
   });
 
-  it("shows how many people are due on the People tab", async () => {
+  it("moves between tabs with the arrow keys, Home and End, and keeps only the selected tab in the Tab order", async () => {
+    await open(view([]));
+    const selected = () => screen.getAllByRole("tab").map((t) => t.getAttribute("aria-selected") === "true");
+    const tabStops = () => screen.getAllByRole("tab").map((t) => t.tabIndex);
+    const people = tab(/^People/);
+    const blocked = tab(/^Blocked dates/);
+    const settings = tab(/^Settings/);
+    expect(tabStops()).toEqual([0, -1, -1]);
+
+    people.focus();
+    expect(document.activeElement).toBe(people);
+    fireEvent.keyDown(people, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(blocked);
+    expect(selected()).toEqual([false, true, false]);
+    expect(panel("blocked").hidden).toBe(false);
+    expect(tabStops()).toEqual([-1, 0, -1]);
+
+    fireEvent.keyDown(blocked, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(people);
+    expect(selected()).toEqual([true, false, false]);
+
+    fireEvent.keyDown(people, { key: "End" });
+    expect(document.activeElement).toBe(settings);
+    expect(selected()).toEqual([false, false, true]);
+
+    // Past the last tab, Down wraps round to the first; before the first, Up to the last.
+    fireEvent.keyDown(settings, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(people);
+    fireEvent.keyDown(people, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(settings);
+
+    fireEvent.keyDown(settings, { key: "Home" });
+    expect(document.activeElement).toBe(people);
+    expect(selected()).toEqual([true, false, false]);
+    expect(tabStops()).toEqual([0, -1, -1]);
+
+    // With Command or Option held the keys keep their usual meaning.
+    fireEvent.keyDown(people, { key: "ArrowDown", metaKey: true });
+    fireEvent.keyDown(people, { key: "End", altKey: true });
+    expect(document.activeElement).toBe(people);
+    expect(selected()).toEqual([true, false, false]);
+  });
+
+  it("focuses a clicked tab, so the arrow keys work after a click", async () => {
+    // WebKit, like jsdom here, doesn't focus a button that is clicked.
+    await open(view([MAYA]));
+    const blocked = tab(/^Blocked dates/);
+    fireEvent.click(blocked);
+    expect(document.activeElement).toBe(blocked);
+    fireEvent.keyDown(blocked, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(tab(/^Settings/));
+  });
+
+  it("moves from the focused tab when a contact card's link selected another", async () => {
+    let linkCame = () => {};
+    onShowPerson.mockImplementation((f) => {
+      linkCame = f;
+      return Promise.resolve(() => {});
+    });
+    await open(view([MAYA]));
+    const settings = tab(/^Settings/);
+    fireEvent.click(settings);
+    takeShownPerson.mockResolvedValueOnce(1);
+    await act(async () => linkCame());
+    // The link's person is asked for in the background: wait until People is selected.
+    await waitFor(() => expect(tab(/^People/).getAttribute("aria-selected")).toBe("true"));
+    expect(document.activeElement).toBe(settings);
+    // Down from Settings, where focus is, wraps round to People; not on from People to Blocked dates.
+    fireEvent.keyDown(settings, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(tab(/^People/));
+    expect(tab(/^People/).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("shows how many people are due on the People tab, and says what the number counts", async () => {
     await open(view([MAYA, THEO, LENA]));
     expect(tab(/^People/).textContent).toBe("People2");
+    expect(screen.getByRole("tab", { name: "People, 2 due" })).toBe(tab(/^People/));
   });
 
   it("shows no count when nobody is due", async () => {
     await open(view([LENA]));
     expect(tab(/^People/).textContent).toBe("People");
+    expect(screen.getByRole("tab", { name: "People" })).toBe(tab(/^People/));
   });
 
   it("keeps a half-filled form when switching tabs and back", async () => {
