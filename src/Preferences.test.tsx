@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Person, View } from "./api";
 
@@ -174,6 +174,16 @@ describe("Preferences", () => {
     expect(selected()).toEqual([true, false, false]);
   });
 
+  it("focuses a clicked tab, so the arrow keys work after a click", async () => {
+    // WebKit, like jsdom here, doesn't focus a button that is clicked.
+    await open(view([MAYA]));
+    const blocked = tab(/^Blocked dates/);
+    fireEvent.click(blocked);
+    expect(document.activeElement).toBe(blocked);
+    fireEvent.keyDown(blocked, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(tab(/^Settings/));
+  });
+
   it("moves from the focused tab when a contact card's link selected another", async () => {
     let linkCame = () => {};
     onShowPerson.mockImplementation((f) => {
@@ -186,7 +196,8 @@ describe("Preferences", () => {
     settings.focus();
     takeShownPerson.mockResolvedValueOnce(1);
     await act(async () => linkCame());
-    expect(tab(/^People/).getAttribute("aria-selected")).toBe("true");
+    // The link's person is asked for in the background: wait until People is selected.
+    await waitFor(() => expect(tab(/^People/).getAttribute("aria-selected")).toBe("true"));
     // Down from Settings, where focus is, wraps round to People; not on from People to Blocked dates.
     fireEvent.keyDown(settings, { key: "ArrowDown" });
     expect(document.activeElement).toBe(tab(/^People/));

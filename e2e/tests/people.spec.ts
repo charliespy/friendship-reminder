@@ -251,6 +251,15 @@ test("the arrow keys move between the Preferences tabs, and Tab goes from the ta
   await page.keyboard.press("Home");
   await expect(people).toBeFocused();
 
+  // After a click on a tab the keys work from it, and the click draws no focus ring.
+  await blocked.click();
+  await expect(blocked).toBeFocused();
+  expect(await blocked.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
+  await page.keyboard.press("ArrowDown");
+  await expect(settings).toBeFocused();
+  await expect(settings).toHaveAttribute("aria-selected", "true");
+  await people.click();
+
   // The other tabs aren't Tab stops: Tab leaves the tab list for the People pane. (WebKit's Tab skips
   // buttons, as Safari does unless macOS's keyboard navigation is on; Option-Tab goes to every one.)
   await page.keyboard.press("Alt+Tab");

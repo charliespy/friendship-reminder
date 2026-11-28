@@ -27,8 +27,8 @@ export function Preferences() {
   // Counts from the focused tab: a contact card's link can select People while focus is elsewhere.
   const onTabKey = (e: KeyboardEvent) => {
     if (e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return;
-    const focused = TABS.findIndex((t) => `tab-${t.id}` === (e.target as HTMLElement).id);
-    const at = focused >= 0 ? focused : TABS.findIndex((t) => t.id === tab);
+    const at = TABS.findIndex((t) => `tab-${t.id}` === (e.target as HTMLElement).id);
+    if (at < 0) return;
     const to =
       e.key === "ArrowDown" ? (at + 1) % TABS.length
       : e.key === "ArrowUp" ? (at - 1 + TABS.length) % TABS.length
@@ -58,7 +58,11 @@ export function Preferences() {
               tabIndex={tab === t.id ? 0 : -1}
               aria-label={t.id === "people" && due > 0 ? `${t.title}, ${due} due` : undefined}
               className="tab"
-              onClick={() => setTab(t.id)}
+              onClick={(e) => {
+                setTab(t.id);
+                // WebKit doesn't focus a clicked button; focus it, so the arrow keys work after a click.
+                e.currentTarget.focus();
+              }}
             >
               {t.title}
               {t.id === "people" && due > 0 && <span className="tag">{due}</span>}
