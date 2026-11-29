@@ -294,6 +294,13 @@ pub fn sane_target(date: NaiveDate) -> bool {
     (1900..=2300).contains(&date.year())
 }
 
+/// Whether a blocked range from another device may end on `date`: by the end of 2299, so a target
+/// pushed past it (to the next allowed day, within a week) stays in 2300, inside [`sane_target`].
+/// Ranges added here end ten years out at most (`add_blocked`).
+pub fn sane_range_end(date: NaiveDate) -> bool {
+    (1900..=2299).contains(&date.year())
+}
+
 /// Ids stay below this, so they never overflow and stay exact as JavaScript numbers.
 pub const MAX_ID: u64 = 1 << 53;
 

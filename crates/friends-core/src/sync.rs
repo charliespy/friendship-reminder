@@ -22,7 +22,8 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    clean_name, sane_date, sane_target, squeeze, Blocked, Data, Person, FREQUENCIES, MAX_NAME_CHARS,
+    clean_name, sane_date, sane_range_end, squeeze, Blocked, Data, Person, FREQUENCIES,
+    MAX_NAME_CHARS,
 };
 use crate::schedule::{read_day_setting, DaySet, DayToggle, StoredToggle};
 
@@ -522,7 +523,7 @@ impl Data {
             match (r.starts_on, r.ends_on, &r.label) {
                 (Some(start), Some(end), Some(label))
                     if sane_date(start)
-                        && sane_target(end)
+                        && sane_range_end(end)
                         && start <= end
                         && squeeze(label).chars().count() <= MAX_NAME_CHARS =>
                 {
