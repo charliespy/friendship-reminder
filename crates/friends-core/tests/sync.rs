@@ -369,19 +369,21 @@ fn blocked_ranges_that_make_no_sense_are_skipped() {
         assert!(data.blocked.is_empty(), "took in {bad:?}");
         assert!(data.is_sane());
     }
-    // The edges are taken in: a range of one day, a start in 2200, an end in 2300, and a label
-    // at the limit once its extra spaces are squeezed out.
+    // The edges are taken in: a range of one day, a start in 1900 or 2200, and a label at the
+    // limit once its extra spaces are squeezed out.
     let mut one_day = remote_blocked("i", 0);
     one_day.ends_on = one_day.starts_on;
-    let mut far = remote_blocked("j", 0);
-    far.starts_on = Some(day(2200, 12, 31));
-    far.ends_on = Some(day(2300, 12, 31));
+    let mut early = remote_blocked("j", 0);
+    early.starts_on = Some(day(1900, 1, 1));
+    let mut late = remote_blocked("l", 0);
+    late.starts_on = Some(day(2200, 12, 31));
+    late.ends_on = Some(day(2201, 1, 7));
     let mut spaced = remote_blocked("k", 0);
     spaced.label = Some(format!("  {}   {}  ", "x".repeat(50), "y".repeat(49)));
     let mut data = Data::default();
     data.sync_start(OWNER);
-    data.sync_pulled(&blocked(vec![one_day, far, spaced]), 5, today());
-    assert_eq!(data.blocked.len(), 3);
+    data.sync_pulled(&blocked(vec![one_day, early, late, spaced]), 5, today());
+    assert_eq!(data.blocked.len(), 4);
     let label = &data.blocked.iter().find(|b| b.uid == "k").unwrap().label;
     assert_eq!(label.chars().count(), 100);
     assert!(data.is_sane());
@@ -399,8 +401,36 @@ fn blocked_ranges_this_version_cant_use_come_down_again() {
     assert_eq!(data.blocked.len(), 1);
     // The cursor stays at the range it skipped, so the next download includes it again.
     assert_eq!(data.sync.cursor, 5_000);
-    // Once a download has nothing it can't use, the cursor moves on.
-    data.sync_pulled(&blocked(vec![remote_blocked("b", 9_000)]), 9_000, today());
+    // The skipped range comes down again, now one this version can use: taken in, and the cursor
+    // moves on.
+    let fixed = remote_blocked("a", 5_000);
+    data.sync_pulled(
+        &blocked(vec![fixed, remote_blocked("b", 9_000)]),
+        9_000,
+        today(),
+    );
+    assert_eq!(data.blocked.len(), 2);
+    assert_eq!(data.sync.cursor, 9_000);
+    // A deletion has no dates or label, and doesn't hold the cursor.
+    let mut gone = remote_blocked("b", 9_500);
+    (gone.starts_on, gone.ends_on, gone.label) = (None, None, None);
+    (gone.deleted, gone.modified_at) = (true, 2);
+    data.sync_pulled(&blocked(vec![gone]), 9_500, today());
+    assert_eq!(data.blocked.len(), 1);
+    assert_eq!(data.sync.cursor, 9_500);
+    // A range it can't use but that lost to a newer change here anyway doesn't hold the cursor.
+    let (mut data, _) = synced_with_ada();
+    change(&mut data, 200, |d| {
+        d.add_blocked(day(2026, 9, 1), day(2026, 9, 7), "Trip", today())
+            .unwrap();
+    });
+    let sent = data.sync_start(OWNER);
+    data.sync_pushed(&sent);
+    let mut stale = remote_blocked(&data.blocked[0].uid, 5_000);
+    stale.starts_on = Some(day(2026, 9, 8));
+    stale.modified_at = 50;
+    data.sync_pulled(&blocked(vec![stale]), 9_000, today());
+    assert_eq!(data.blocked[0].start, day(2026, 9, 1));
     assert_eq!(data.sync.cursor, 9_000);
 }
 
