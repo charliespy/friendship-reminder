@@ -244,6 +244,24 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_is_not_text_is_moved_aside_unchanged() {
+        let dir = temp_dir("not-text");
+        let path = dir.join("friends.json");
+        // Not valid UTF-8, so reading it as text fails before any JSON is parsed.
+        let bytes = [0xff, 0xfe, 0x00];
+        fs::write(&path, bytes).unwrap();
+        match Store::new(&path).load().unwrap() {
+            Loaded::MovedAside(data, aside) => {
+                assert!(data.people.is_empty() && data.guide.is_done());
+                assert_eq!(aside, dir.join("friends.json.unreadable-1"));
+                assert_eq!(fs::read(&aside).unwrap(), bytes);
+                assert!(!path.exists());
+            }
+            other => panic!("expected MovedAside, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn a_file_with_impossible_values_is_moved_aside() {
         let dir = temp_dir("insane");
         let path = dir.join("friends.json");
