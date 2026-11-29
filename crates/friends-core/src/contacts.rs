@@ -1,7 +1,8 @@
 //! Adding people from the address book (Contacts on the Mac and iPhone), and the link between a
 //! person and their contact card.
 //!
-//! The app reads only names from the cards. A person added from a card keeps two links to it:
+//! The app reads only the names and web addresses on the cards. A person added from a card keeps
+//! two links to it:
 //! - this device's own id for the card ([`crate::model::Person::contact`]), which only works on
 //!   this device and so is never synced, and
 //! - a link written onto the card itself, [`link_url`] with the person's `uid`, labelled

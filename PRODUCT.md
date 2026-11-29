@@ -63,7 +63,8 @@ fields, pipelines or scores, only a name, a rhythm, and the last time you were i
   while the app aims for the next run of allowed days, past any blocked dates.
 - macOS 13 or newer, iOS 16 or newer. WebKit only (Safari's engine), so CSS must work in Safari 16.
 - Tests address the UI by accessible names, labels and a few `data-testid`s
-  (`due-person`, `upcoming-person`, `person-row`, `blocked-row`); copy changes must keep them.
+  (`due-person`, `upcoming-person`, `person-row`, `blocked-row`, `account-email`, `sync-status`);
+  copy changes must keep them.
 - The web page loads no web fonts and makes no network requests: the content security policy
   allows only the app's own files. Signing in to a Friendship Reminder account (optional) and syncing with it
   are the only network use: the sign-in page opens in the browser (Apple's own sign-in sheet on
