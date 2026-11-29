@@ -314,6 +314,96 @@ fn rows_that_make_no_sense_are_skipped() {
     assert!(data.is_sane());
 }
 
+fn remote_blocked(id: &str, updated_ms: i64) -> RemoteBlocked {
+    RemoteBlocked {
+        id: id.to_string(),
+        starts_on: Some(day(2026, 9, 1)),
+        ends_on: Some(day(2026, 9, 7)),
+        label: Some("Trip".into()),
+        deleted: false,
+        modified_at: 1,
+        updated_ms,
+    }
+}
+
+fn blocked(changes: Vec<RemoteBlocked>) -> Changes {
+    Changes {
+        blocked: changes,
+        ..Changes::default()
+    }
+}
+
+#[test]
+fn blocked_ranges_that_make_no_sense_are_skipped() {
+    let mut no_start = remote_blocked("a", 0);
+    no_start.starts_on = None;
+    let mut no_end = remote_blocked("b", 0);
+    no_end.ends_on = None;
+    let mut no_label = remote_blocked("c", 0);
+    no_label.label = None;
+    let mut start_too_late = remote_blocked("d", 0);
+    start_too_late.starts_on = Some(day(2201, 1, 1));
+    start_too_late.ends_on = Some(day(2201, 1, 2));
+    let mut start_too_early = remote_blocked("e", 0);
+    start_too_early.starts_on = Some(day(1899, 12, 31));
+    let mut end_too_late = remote_blocked("f", 0);
+    end_too_late.ends_on = Some(day(2301, 1, 1));
+    let mut backwards = remote_blocked("g", 0);
+    backwards.starts_on = Some(day(2026, 9, 8));
+    let mut long_label = remote_blocked("h", 0);
+    long_label.label = Some("x".repeat(101));
+    // Each one alone, so each check is tested by itself.
+    for bad in [
+        no_start,
+        no_end,
+        no_label,
+        start_too_late,
+        start_too_early,
+        end_too_late,
+        backwards,
+        long_label,
+    ] {
+        let mut data = Data::default();
+        data.sync_start(OWNER);
+        data.sync_pulled(&blocked(vec![bad.clone()]), 5, today());
+        assert!(data.blocked.is_empty(), "took in {bad:?}");
+        assert!(data.is_sane());
+    }
+    // The edges are taken in: a range of one day, a start in 2200, an end in 2300, and a label
+    // at the limit once its extra spaces are squeezed out.
+    let mut one_day = remote_blocked("i", 0);
+    one_day.ends_on = one_day.starts_on;
+    let mut far = remote_blocked("j", 0);
+    far.starts_on = Some(day(2200, 12, 31));
+    far.ends_on = Some(day(2300, 12, 31));
+    let mut spaced = remote_blocked("k", 0);
+    spaced.label = Some(format!("  {}   {}  ", "x".repeat(50), "y".repeat(49)));
+    let mut data = Data::default();
+    data.sync_start(OWNER);
+    data.sync_pulled(&blocked(vec![one_day, far, spaced]), 5, today());
+    assert_eq!(data.blocked.len(), 3);
+    let label = &data.blocked.iter().find(|b| b.uid == "k").unwrap().label;
+    assert_eq!(label.chars().count(), 100);
+    assert!(data.is_sane());
+}
+
+#[test]
+fn blocked_ranges_this_version_cant_use_come_down_again() {
+    let mut data = Data::default();
+    let sent = data.sync_start(OWNER);
+    data.sync_pushed(&sent);
+    let mut backwards = remote_blocked("a", 5_000);
+    backwards.starts_on = Some(day(2026, 9, 8));
+    let fine = remote_blocked("b", 9_000);
+    data.sync_pulled(&blocked(vec![backwards, fine]), 9_000, today());
+    assert_eq!(data.blocked.len(), 1);
+    // The cursor stays at the range it skipped, so the next download includes it again.
+    assert_eq!(data.sync.cursor, 5_000);
+    // Once a download has nothing it can't use, the cursor moves on.
+    data.sync_pulled(&blocked(vec![remote_blocked("b", 9_000)]), 9_000, today());
+    assert_eq!(data.sync.cursor, 9_000);
+}
+
 #[test]
 fn blocked_ranges_and_the_day_setting_from_other_devices_move_targets() {
     let (mut data, _) = synced_with_ada();
