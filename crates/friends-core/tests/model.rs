@@ -449,6 +449,44 @@ fn ids_stop_short_of_the_limit_instead_of_saving_an_unloadable_file() {
     assert!(data.is_sane());
 }
 
+/// Two people and two blocked ranges, with `edit` applied: is the result a file Friendship Reminder would load?
+fn two_of_each_load_with(edit: impl FnOnce(&mut Data)) -> bool {
+    let mut data = Data::default();
+    data.add_person("Ada", 30, today(), today()).unwrap();
+    data.add_person("Grace", 90, today(), today()).unwrap();
+    data.add_blocked(date(2026, 9, 1), date(2026, 9, 5), "Trip", today())
+        .unwrap();
+    data.add_blocked(date(2026, 10, 1), date(2026, 10, 3), "Move", today())
+        .unwrap();
+    assert!(data.is_sane());
+    edit(&mut data);
+    data.is_sane()
+}
+
+// Sync knows every row by its uid, so two rows of a kind sharing one would be mixed up.
+#[test]
+fn two_rows_of_a_kind_sharing_a_sync_id_make_a_file_unreadable() {
+    assert!(!two_of_each_load_with(
+        |d| d.people[1].uid = d.people[0].uid.clone()
+    ));
+    assert!(!two_of_each_load_with(
+        |d| d.blocked[1].uid = d.blocked[0].uid.clone()
+    ));
+    // The check is per kind: a person and a blocked range may share one.
+    assert!(two_of_each_load_with(
+        |d| d.blocked[0].uid = d.people[0].uid.clone()
+    ));
+    // A file from before sync has no uids yet, and still loads.
+    assert!(two_of_each_load_with(|d| {
+        for p in &mut d.people {
+            p.uid.clear();
+        }
+        for b in &mut d.blocked {
+            b.uid.clear();
+        }
+    }));
+}
+
 #[test]
 fn renaming_works_when_the_stored_date_is_after_today() {
     let mut data = Data::default();
