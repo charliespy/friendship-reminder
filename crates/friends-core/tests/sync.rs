@@ -1,6 +1,6 @@
 //! The sync rules: what goes up to the account, and how changes from other devices come in.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use friends_core::api::App;
 use friends_core::model::Data;
 use friends_core::schedule::{DaySet, DayToggle};
@@ -362,6 +362,42 @@ fn blocked_ranges_and_the_day_setting_from_other_devices_move_targets() {
     };
     data.sync_pulled(&older, 2, today());
     assert_eq!(data.settings.day_toggle, DayToggle::WeekdaysOnly);
+}
+
+#[test]
+fn a_synced_range_ending_too_late_to_push_past_is_skipped() {
+    let range = |id: &str, end: NaiveDate| RemoteBlocked {
+        id: id.into(),
+        starts_on: Some(day(2026, 8, 20)),
+        ends_on: Some(end),
+        label: Some("Away".into()),
+        deleted: false,
+        modified_at: 500,
+        updated_ms: 5_000,
+    };
+    // Ada's next target is inside the range, and the day after a range ending in 2300 is in 2301,
+    // later than a saved file may hold: the range is skipped, and holds the cursor like other rows
+    // this version can't use, so the file stays one the app will load.
+    let (mut data, _) = synced_with_ada();
+    let got = Changes {
+        blocked: vec![range("late", day(2300, 12, 31))],
+        ..Changes::default()
+    };
+    data.sync_pulled(&got, 9_000, today());
+    assert!(data.blocked.is_empty());
+    assert_eq!(data.sync.cursor, 5_000);
+    assert!(data.is_sane());
+    // A range ending on the last day of 2299 is taken in: the target goes past it into 2300.
+    let (mut data, _) = synced_with_ada();
+    let got = Changes {
+        blocked: vec![range("edge", day(2299, 12, 31))],
+        ..Changes::default()
+    };
+    data.sync_pulled(&got, 9_000, today());
+    assert_eq!(data.blocked.len(), 1);
+    assert_eq!(data.people[0].next_target.year(), 2300);
+    assert_eq!(data.sync.cursor, 9_000);
+    assert!(data.is_sane());
 }
 
 #[test]
