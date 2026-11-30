@@ -17,57 +17,52 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
 use chrono::{Local, NaiveDate};
-use friends_core::api::{ApiError, App, ErrorKind, View};
+use friends_core::api::{Answer, ApiError, App, ErrorKind, View};
+pub use friends_core::contacts::Show;
 use friends_core::store::Store;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
 const VIEW_CHANGED: &str = "view-changed";
 
-/// Sent to the windows when a link from a contact card opened the app on someone: take them with
-/// `take_shown_person`.
-const SHOW_PERSON: &str = "show-person";
+/// Sent to the windows when a link from a contact card opened the app on someone, or the dropdown
+/// asked Settings for a pane: take it with `take_show_request`.
+const SHOW_REQUEST: &str = "show-request";
 
-/// The person a link from a contact card opened the app on, until a window shows them. Kept, not
-/// only sent, since the window may still be loading.
-struct ShownPerson(Mutex<Option<u64>>);
+/// What a window is asked to show, until one takes it. Kept, not only sent, since the window may
+/// still be loading.
+struct ShowRequestSlot(Mutex<Option<Show>>);
+
+/// Asks the windows to show `show`: the window that takes it first does. One request waits at a time,
+/// the user's latest (a card's link, then the menu bar's "All 12 people…": People it is).
+fn ask_to_show(app: &AppHandle, show: Show) {
+    *app.state::<ShowRequestSlot>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(show);
+}
 
 /// The app was opened from a link: the line Friendship Reminder writes on a contact card. Shows the
-/// app (Preferences on the Mac), and the person, if they're still in the list. Other links (the
-/// iPhone's sign-in comes back on the same address) are left alone.
+/// app (Settings on the Mac), and the person, or a word that they're no longer in the list. Other
+/// links (the iPhone's sign-in comes back on the same address) are left alone.
 fn open_links(app: &AppHandle, urls: &[tauri::Url]) {
     let Some(state) = app.try_state::<State>() else {
         return;
     };
-    let person = {
-        let core = lock(&state);
-        let data = core.data();
-        let ours = urls
-            .iter()
-            .any(|u| friends_core::contacts::uid_in_link(u.as_str()).is_some());
-        if !ours {
-            return;
-        }
-        urls.iter()
-            .find_map(|u| friends_core::contacts::person_in_link(data, u.as_str()))
+    let urls: Vec<&str> = urls.iter().map(|u| u.as_str()).collect();
+    let Some(show) = friends_core::contacts::link_shows(lock(&state).data(), &urls) else {
+        return;
     };
-    if let Some(id) = person {
-        *app.state::<ShownPerson>()
-            .0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(id);
-    }
+    ask_to_show(app, show);
     #[cfg(target_os = "macos")]
     let _ = desktop::show_preferences(app);
-    if let Some(id) = person {
-        let _ = app.emit(SHOW_PERSON, id);
-    }
+    let _ = app.emit(SHOW_REQUEST, ());
 }
 
-/// The person a link opened the app on, once: the window that asks first shows them.
+/// What a window was asked to show (a link's person, say), once: the window that asks first shows it.
 #[tauri::command]
-fn take_shown_person(app: AppHandle) -> Option<u64> {
-    app.state::<ShownPerson>()
+fn take_show_request(app: AppHandle) -> Option<Show> {
+    app.state::<ShowRequestSlot>()
         .0
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -84,14 +79,39 @@ pub enum NotificationAccess {
     Denied,
 }
 
-/// Whether the app may send notifications. The Mac's always may: macOS asks at launch.
+/// Opens the app's page in iOS Settings and waits for the user to come back; if it can't, says
+/// where to go to turn `what` on ("Contacts", "Notifications"). Call it off the main thread.
+#[cfg(target_os = "ios")]
+pub(crate) fn open_ios_settings(app: &AppHandle, what: &str) -> Result<(), String> {
+    use tauri_plugin_phone_sheets::PhoneSheetsExt;
+    app.phone_sheets().open_settings_and_wait().map_err(|e| {
+        plain(
+            &format!("Couldn't open Settings. Open the Settings app, then Friendship, and turn on {what}."),
+            e,
+        )
+    })
+}
+
+/// Opens the app's page in iOS Settings (notifications turned off there), and answers once the user
+/// comes back. The Mac has nothing to open: its notifications aren't asked for.
+#[cfg(target_os = "ios")]
+#[tauri::command]
+async fn open_app_settings(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_ios_settings(&app, "Notifications"))
+        .await
+        .map_err(|e| plain("Couldn't open Settings. Try again.", e))?
+}
+
+/// Whether the app may send notifications. The Mac answers "allowed": its notifications need no
+/// permission asked for (see desktop.rs), and whether they're turned off in System Settings can't
+/// be read.
 #[tauri::command]
 async fn notification_access(app: AppHandle) -> Result<NotificationAccess, String> {
     // Off the async runtime: the plugin's call waits on the main thread.
     #[cfg(target_os = "ios")]
     return tauri::async_runtime::spawn_blocking(move || mobile::notification_access(&app))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| plain("Couldn't check whether notifications are on. Try again.", e))?;
     #[cfg(not(target_os = "ios"))]
     {
         let _ = app;
@@ -106,7 +126,7 @@ async fn allow_notifications(app: AppHandle) -> Result<NotificationAccess, Strin
     #[cfg(target_os = "ios")]
     return tauri::async_runtime::spawn_blocking(move || mobile::allow_notifications(&app))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| plain("Couldn't turn on notifications. Try again.", e))?;
     #[cfg(not(target_os = "ios"))]
     {
         let _ = app;
@@ -115,6 +135,13 @@ async fn allow_notifications(app: AppHandle) -> Result<NotificationAccess, Strin
 }
 
 struct State(Mutex<App>);
+
+/// What the user sees when the system fails: `say`, a plain sentence with what to do next. The
+/// system's own words (`detail`) go to the log, where they help, not to the window.
+fn plain(say: &str, detail: impl std::fmt::Display) -> String {
+    eprintln!("friends: {say} ({detail})");
+    say.to_string()
+}
 
 /// Why the data couldn't be opened, on iPhone, where the app stays up to say so (every command
 /// answers with it, and the window shows it) instead of quitting without a word.
@@ -201,8 +228,13 @@ fn send(app: &AppHandle, view: &View, json: Option<String>) {
 /// The one command the UI calls: runs a friends-core command and tells every window the result.
 /// Async, so Tauri runs it off the main thread and a slow save never freezes the window.
 #[tauri::command]
-async fn call(app: AppHandle, cmd: String, args: Value) -> Result<View, ApiError> {
-    with_core(&app, |core, day| Ok((core.call(&cmd, args, day)?, ()))).map(|(view, ())| view)
+async fn call(app: AppHandle, cmd: String, args: Value) -> Result<Answer, ApiError> {
+    // Every window gets the view; only the caller gets the Undo token.
+    let (view, undo_token) = with_core(&app, |core, day| {
+        let answer = core.call(&cmd, args, day)?;
+        Ok((answer.view, answer.undo_token))
+    })?;
+    Ok(Answer { view, undo_token })
 }
 
 /// Runs `f` on the data and tells every window the new view, even when `f` fails (it may have
@@ -250,7 +282,7 @@ fn finish_guide_sign_in(app: &AppHandle) {
         if !done {
             let finish = serde_json::json!({ "step": "signIn" });
             if let Err(e) = with_core(&app, |core, day| {
-                Ok((core.call("finish_guide", finish, day)?, ()))
+                Ok((core.call("finish_guide", finish, day)?.view, ()))
             }) {
                 eprintln!("friends: couldn't save the guide's progress: {e}");
             }
@@ -270,6 +302,7 @@ pub fn run() {
             desktop::set_launch_at_login,
             desktop::open_preferences,
             desktop::hide_dropdown,
+            desktop::fit_dropdown,
             desktop::quit,
             account::get_account,
             account::sign_in_with_apple,
@@ -277,10 +310,11 @@ pub fn run() {
             account::sign_out,
             contacts::list_contacts,
             contacts::share_more_contacts,
+            contacts::open_contacts_settings,
             contacts::import_contacts,
             notification_access,
             allow_notifications,
-            take_shown_person
+            take_show_request
         ]);
     #[cfg(target_os = "ios")]
     let builder = tauri::Builder::default()
@@ -294,16 +328,18 @@ pub fn run() {
             account::sign_out,
             contacts::list_contacts,
             contacts::share_more_contacts,
+            contacts::open_contacts_settings,
             contacts::import_contacts,
             notification_access,
             allow_notifications,
-            take_shown_person
+            open_app_settings,
+            take_show_request
         ]);
     builder
         .setup(|app| {
             let handle = app.handle().clone();
             app.manage(LastPublished(Mutex::new(None)));
-            app.manage(ShownPerson(Mutex::new(None)));
+            app.manage(ShowRequestSlot(Mutex::new(None)));
             app.manage(account::Account::new());
             app.manage(sync::Syncer::new());
             let core = match open_data(&handle) {

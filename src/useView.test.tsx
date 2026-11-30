@@ -29,6 +29,7 @@ const VIEW: View = {
   settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
   unreadableFile: null,
   guideLeft: [],
+  notificationsDeclined: false,
 };
 
 function Probe() {

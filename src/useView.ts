@@ -33,16 +33,22 @@ export function useView() {
       if (asking || document.visibilityState !== "visible") return;
       asking = true;
       const n = ++seq;
-      api.getView().then(
-        (v) => apply(n, v),
-        () => {},
-      ).finally(() => (asking = false));
+      api
+        .getView()
+        .then(
+          (v) => apply(n, v),
+          () => {},
+        )
+        .finally(() => (asking = false));
     };
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
     return () => {
       live = false;
-      unlisten.then((f) => f(), () => {});
+      unlisten.then(
+        (f) => f(),
+        () => {},
+      );
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
     };
@@ -71,5 +77,16 @@ export function useAction() {
       setBusy(false);
     }
   }, []);
-  return { error, setError, busy, run };
+  /** Like `run`, and hands back what the command answered: `undefined` when it failed. */
+  const runFor = useCallback(
+    async <T>(f: () => Promise<T>): Promise<T | undefined> => {
+      let answer: T | undefined;
+      const ok = await run(async () => {
+        answer = await f();
+      });
+      return ok ? answer : undefined;
+    },
+    [run],
+  );
+  return { error, setError, busy, run, runFor };
 }

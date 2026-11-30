@@ -21,7 +21,8 @@
 //!   the iPhone answers: `"allowed"` (at first, as on the Mac), `"notAsked"` (asking allows them) or
 //!   `"denied"`.
 //! - `POST /__test/open-card` with a made-up card's id (a JSON string) acts as if the app's link on
-//!   that card opened the app: the next window to ask shows that person. Answers their id, or null.
+//!   that card opened the app: the next window to ask shows that person (or says they're no longer in
+//!   the list). Answers their id, or null.
 //!
 //! It only listens on the loopback address and is never part of the app. So that a web page open in
 //! the browser can't drive it, it answers only requests addressed to `127.0.0.1:<port>` or
@@ -33,7 +34,7 @@ use std::path::PathBuf;
 
 use chrono::{Local, NaiveDate};
 use friends_core::api::App;
-use friends_core::contacts::{choices, just_chosen, link_url, person_in_link, Card, Chosen};
+use friends_core::contacts::{choices, just_chosen, link_shows, link_url, Card, Chosen, Show};
 use friends_core::model::NewPerson;
 use friends_core::store::Store;
 use serde_json::{json, Value};
@@ -124,8 +125,9 @@ struct Dev {
     notifications: Notifications,
     /// The links the app wrote onto the made-up cards, by card.
     card_links: HashMap<String, Vec<String>>,
-    /// The person a link from a card opened the app on, until a window takes them.
-    shown_person: Option<u64>,
+    /// What a window is asked to show (a card's link's person, or a pane the dropdown asked
+    /// Settings for), as `take_show_request` answers it, until a window takes it.
+    show_request: Option<Show>,
 }
 
 /// Contacts' access, as the test sets it up.
@@ -177,7 +179,9 @@ impl Dev {
 
     /// One Tauri command, as `src-tauri` answers it.
     fn invoke(&mut self, cmd: &str, args: Value) -> Result<Value, Value> {
-        let to_value = |v| serde_json::to_value(v).map_err(|e| json!(e.to_string()));
+        fn to_value(v: impl serde::Serialize) -> Result<Value, Value> {
+            serde_json::to_value(v).map_err(|e| json!(e.to_string()))
+        }
         match cmd {
             "call" => {
                 let name = args
@@ -239,6 +243,8 @@ impl Dev {
                 }
                 Ok(self.contact_list(false, Some(&before)))
             }
+            // The trip to Settings changes nothing here: a test sets the access it wants first.
+            "open_contacts_settings" => Ok(self.contact_list(false, None)),
             "import_contacts" => {
                 let people: Vec<NewPerson> =
                     serde_json::from_value(args.get("people").cloned().unwrap_or(Value::Null))
@@ -259,15 +265,33 @@ impl Dev {
                 to_value(view)
             }
             "notification_access" => Ok(json!(self.notifications)),
+            "open_app_settings" => Ok(Value::Null),
             "allow_notifications" => {
                 if self.notifications == Notifications::NotAsked {
                     self.notifications = Notifications::Allowed;
                 }
                 Ok(json!(self.notifications))
             }
-            "take_shown_person" => Ok(json!(self.shown_person.take())),
+            "take_show_request" => Ok(json!(self.show_request.take())),
+            // As the app does: the Settings window that opens next goes to People or Add person.
+            "open_preferences" => {
+                if let Some(show) = args
+                    .get("show")
+                    .and_then(Value::as_str)
+                    .and_then(Show::pane)
+                {
+                    self.show_request = Some(show);
+                }
+                Ok(Value::Null)
+            }
             // Window commands have nothing to do in a browser.
-            "open_preferences" | "hide_dropdown" | "quit" => Ok(Value::Null),
+            // The window's height for the list, as the app works it out (the browser's frame takes it).
+            "fit_dropdown" => Ok(json!(friends_core::api::dropdown_height(
+                args.get("height")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(f64::NAN)
+            ))),
+            "hide_dropdown" | "quit" => Ok(Value::Null),
             _ => Err(json!(format!("unknown command: {cmd}"))),
         }
     }
@@ -342,7 +366,7 @@ impl Dev {
         self.set_access(Access::NotAsked { limited: false });
         self.notifications = Notifications::Allowed;
         self.card_links.clear();
-        self.shown_person = None;
+        self.show_request = None;
         Ok(())
     }
 }
@@ -376,7 +400,7 @@ fn main() {
         shared: Vec::new(),
         notifications: Notifications::Allowed,
         card_links: HashMap::new(),
-        shown_person: None,
+        show_request: None,
     };
     let server = Server::http(("127.0.0.1", opts.port)).unwrap_or_else(|e| {
         eprintln!(
@@ -434,10 +458,18 @@ fn main() {
             (Method::Post, "/__test/open-card") => match serde_json::from_str::<String>(&body) {
                 Ok(card) => {
                     let links = dev.card_links.get(&card).cloned().unwrap_or_default();
-                    dev.shown_person = links
-                        .iter()
-                        .find_map(|url| person_in_link(dev.app.data(), url));
-                    json_response(200, &json!(dev.shown_person))
+                    let links: Vec<&str> = links.iter().map(String::as_str).collect();
+                    // The same rules as the app: a card without the app's link changes nothing.
+                    let shows = link_shows(dev.app.data(), &links);
+                    // As the app does: a card without the app's link leaves a waiting request be.
+                    if shows.is_some() {
+                        dev.show_request = shows;
+                    }
+                    let person = match shows {
+                        Some(Show::Person { id }) => Some(id),
+                        _ => None,
+                    };
+                    json_response(200, &json!(person))
                 }
                 Err(_) => json_response(400, &json!("send the card's id as a JSON string")),
             },

@@ -16,7 +16,7 @@ the web.)
 
 One person on their own Mac who wants to keep up with friends, family and old colleagues, and
 knows they drift apart when nothing prompts them. They glance at Friendship Reminder from the menu bar a few
-times a week, act in seconds ("I texted Maya: Done"), and open Preferences rarely: to add someone,
+times a week, act in seconds ("I texted Maya: Done"), and open Settings rarely: to add someone,
 block a trip, or change which days count. On iPhone they open Friendship Reminder from the home screen
 for the same glance, and get the reminder as a notification in the morning.
 
@@ -42,18 +42,19 @@ fields, pipelines or scores, only a name, a rhythm, and the last time you were i
 - The first-run guide, on a new Mac or iPhone, in two pages with dots for where you are, and a
   last one when people were added: a welcome that says how the app works in three lines and offers Sign in with Apple (or Not now);
   picking people from Contacts, after saying what the app reads and writes (or Skip); and
-  "You're set", listing the first reminders, where the iPhone offers to turn reminders on (iOS
-  asks about notifications then). Each page shows once; "You're set" only when people were added.
+  "You're set", listing the first reminders, where the iPhone offers to turn notifications on (iOS
+  asks then; the Mac never asks). Each page shows once; "You're set" only when people were added.
   Someone already using the app never sees it. After Skip, the empty People and Today screens offer
   ways to add someone.
 - A person added from Contacts has a link on their contact card; tapping it opens the app at
-  them (Preferences › People on the Mac, the People tab on iPhone).
-- The Preferences window: People (add by name or from Contacts, edit, mark done, select and delete), Blocked dates (add,
-  remove), Settings (which days count, notifications, open at login, and Account: sign in with
-  Apple, sign out, and how syncing is going).
+  them (Settings › People on the Mac, the People tab on iPhone), or says they're no longer in the list.
+- The Settings window (called Preferences before macOS 13): People (add by name or from Contacts, edit, mark done,
+  select and delete), Blocked dates (add, remove), General (which days count, notifications, open at login, and
+  Account: sign in with Apple, sign out after a question, and how syncing is going). The dropdown's empty list
+  and its "All 12 people…" lead there.
 - macOS notifications on the reminder day; the menu bar shows the count of people due.
 - The iPhone app: one screen with four tabs (Today, People, Blocked, Settings). Today is the
-  dropdown's list; the other tabs are the Preferences panes. Reminders are booked with iOS ahead
+  dropdown's list; the other tabs are the Settings window's panes. Reminders are booked with iOS ahead
   of time for 9:00 on the reminder day, since iOS stops the app when it isn't on screen.
 - Light and dark mode both, following the system.
 
@@ -62,7 +63,7 @@ fields, pipelines or scores, only a name, a rhythm, and the last time you were i
 - Data is one JSON file in the app's data folder; a damaged file is moved aside and reported.
 - Dates are calendar days (no times). "Due" starts on the reminder day. "Missed" means the
   aimed-for day went by without Done, along with the rest of that weekend (under weekends only) or
-  that week (under weekdays only); under Custom day (the days of the week picked), just that day.
+  that week (under weekdays only); under Custom days (the days of the week picked), just that day.
   Done asks when you were in touch (the day suggested, today, or another day) and counts from it. A missed person stays due
   while the app aims for the next run of allowed days, past any blocked dates.
 - macOS 13 or newer, iOS 16 or newer. WebKit only (Safari's engine), so CSS must work in Safari 16.

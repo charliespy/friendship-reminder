@@ -43,12 +43,14 @@ fn adding_someone_long_out_of_touch_catches_them_up_to_today() {
 fn person_refusal(data: &mut Data, name: &str, frequency: u32, last: NaiveDate) -> String {
     data.add_person(name, frequency, last, today())
         .unwrap_err()
-        .0
+        .message
 }
 
 /// The message `add_blocked` refuses this range with.
 fn blocked_refusal(data: &mut Data, start: NaiveDate, end: NaiveDate, label: &str) -> String {
-    data.add_blocked(start, end, label, today()).unwrap_err().0
+    data.add_blocked(start, end, label, today())
+        .unwrap_err()
+        .message
 }
 
 #[test]
@@ -103,7 +105,7 @@ fn an_edit_is_refused_with_the_same_messages() {
     let mut edit = |name: &str, frequency: u32, last: NaiveDate| {
         data.update_person(id, name, frequency, last, today())
             .unwrap_err()
-            .0
+            .message
     };
     assert_eq!(edit(" ", 30, today()), "Give them a name.");
     assert_eq!(edit("Ada", 31, today()), "Pick how often to be in touch.");

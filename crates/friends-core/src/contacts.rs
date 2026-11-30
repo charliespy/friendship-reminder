@@ -169,3 +169,42 @@ pub fn person_in_link(data: &Data, url: &str) -> Option<u64> {
     let uid = uid_in_link(url)?;
     data.people.iter().find(|p| p.uid == uid).map(|p| p.id)
 }
+
+/// What a window is asked to show: a person a card's link opened the app on, or (from the Mac's
+/// menu bar list) People or its Add person. Sent to the windows as `{"show": "person", "id": 3}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "show", rename_all = "camelCase")]
+pub enum Show {
+    /// The person a card's link points at (their id on this device).
+    Person { id: u64 },
+    /// That the person a card's link points at isn't in the list on this device: removed, or (on a
+    /// device just signed in) not synced down yet. The window says so without guessing which.
+    MissingPerson,
+    /// People: the menu bar list's "All 12 people…".
+    People,
+    /// People's Add person (the empty menu bar list's "Add people…").
+    AddPerson,
+}
+
+impl Show {
+    /// The pane the menu bar list asks Settings for: "people" or "addPerson".
+    pub fn pane(name: &str) -> Option<Show> {
+        match name {
+            "people" => Some(Show::People),
+            "addPerson" => Some(Show::AddPerson),
+            _ => None,
+        }
+    }
+}
+
+/// What the links on a card (`urls`) show when one opened the app; `None` for a card without the
+/// app's link.
+pub fn link_shows(data: &Data, urls: &[&str]) -> Option<Show> {
+    if !urls.iter().any(|u| uid_in_link(u).is_some()) {
+        return None;
+    }
+    Some(match urls.iter().find_map(|u| person_in_link(data, u)) {
+        Some(id) => Show::Person { id },
+        None => Show::MissingPerson,
+    })
+}
