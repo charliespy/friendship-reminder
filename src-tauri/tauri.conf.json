@@ -49,5 +49,14 @@
       "minimumSystemVersion": "13.0",
       "entitlements": "Entitlements.plist"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE-WITH-THE-OUTPUT-OF-scripts/updater-key.sh",
+      "endpoints": [
+        "https://github.com/charliespy/friendship-reminder/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true
+    }
   }
 }

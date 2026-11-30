@@ -18,6 +18,10 @@ import {
   parseSections,
   sectionBody,
   sentence,
+  updaterAssetName,
+  updaterKeyId,
+  updaterSignedVersion,
+  updaterManifest,
   setCargoLockVersion,
   setCargoTomlVersion,
   setJsonVersion,
@@ -376,5 +380,66 @@ describe("version files", () => {
     expect(out).toContain('name = "friends"\nversion = "9.8.7"\n');
     expect(changedLines(lock, out)).toEqual(['version = "9.8.7"']);
     expect(() => setCargoLockVersion(lock, "nope", "1.0.0")).toThrow(/no package/);
+  });
+});
+
+describe("the Mac app's updates", () => {
+  it("offers the universal build to both kinds of Mac, signed, with the release's notes", () => {
+    const url = "https://example.com/v0.6.0/Friendship-Reminder_0.6.0_universal.app.tar.gz";
+    const m = updaterManifest({
+      version: "0.6.0",
+      notes: "### New\n\n- Updates.\n",
+      pubDate: "2026-12-01T10:00:00Z",
+      signature: "c2lnbmF0dXJl\n",
+      url,
+    });
+    expect(m).toEqual({
+      version: "0.6.0",
+      notes: "### New\n\n- Updates.",
+      pub_date: "2026-12-01T10:00:00Z",
+      platforms: {
+        "darwin-aarch64": { signature: "c2lnbmF0dXJl", url },
+        "darwin-x86_64": { signature: "c2lnbmF0dXJl", url },
+      },
+    });
+  });
+
+  it("refuses a version that isn't X.Y.Z, or an empty signature", () => {
+    const ok = { version: "0.6.0", notes: "", pubDate: "2026-12-01T10:00:00Z", signature: "x", url: "https://e/x" };
+    expect(() => updaterManifest({ ...ok, version: "v0.6.0" })).toThrow(/version/);
+    expect(() => updaterManifest({ ...ok, signature: " \n" })).toThrow(/signature/);
+  });
+
+  it("names the update without spaces (GitHub turns them into dots)", () => {
+    expect(updaterAssetName("0.6.0")).toBe("Friendship-Reminder_0.6.0_universal.app.tar.gz");
+  });
+
+  it("reads the key id of a public key and of a signature, to tell whether they go together", () => {
+    // minisign files, base64-encoded as Tauri keeps them: 2 bytes of algorithm, the 8-byte key id, then the key or signature.
+    const id = Buffer.from("0102030405060708", "hex");
+    const file = (comment, alg, rest) =>
+      Buffer.from(`untrusted comment: ${comment}\n${Buffer.concat([Buffer.from(alg), id, rest]).toString("base64")}\n`).toString(
+        "base64",
+      );
+    const pub = file("minisign public key", "Ed", Buffer.alloc(32, 7));
+    const sig = file("signature from tauri secret key", "ED", Buffer.alloc(64, 9));
+    expect(updaterKeyId(pub, "pub")).toBe("0102030405060708");
+    expect(updaterKeyId(sig, "sig")).toBe("0102030405060708");
+    expect(() => updaterKeyId("REPLACE-WITH-THE-OUTPUT-OF-scripts/updater-key.sh", "pub")).toThrow(/not a minisign/);
+    // A signature where the public key goes (a mix-up the app would refuse): refused here too.
+    expect(() => updaterKeyId(sig, "pub")).toThrow(/not a minisign public key/);
+  });
+});
+
+describe("updaterSignedVersion", () => {
+  it("reads the version the build bound into the update's signature", () => {
+    const sig = (trusted) =>
+      Buffer.from(`untrusted comment: signature from tauri secret key\nRUQ=\ntrusted comment: ${trusted}\nAAAA\n`).toString(
+        "base64",
+      );
+    expect(updaterSignedVersion(sig("timestamp:1764633600\tfile:Friendship Reminder.app.tar.gz\tversion:0.6.0"))).toBe(
+      "0.6.0",
+    );
+    expect(updaterSignedVersion(sig("timestamp:1764633600\tfile:x.tar.gz"))).toBeNull();
   });
 });

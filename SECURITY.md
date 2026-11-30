@@ -36,7 +36,19 @@ every few minutes (on iPhone, while the app is open). Deleting something keeps a
 server saying it was deleted, so your other devices delete it too. The database's rules let each
 account read and write only its own rows; signed-out requests get nothing. Reminder dates, which
 reminders were sent and the other settings stay on the device. Signing out stops syncing; your
-list stays on the device. If you never sign in, Friendship Reminder sends nothing over the network.
+list stays on the device. If you never sign in, Friendship Reminder sends nothing about you over
+the network.
+
+### Updates (Mac)
+
+The Mac app looks for a new version of itself a moment after it opens and then once a day, unless
+you turn off **Check for updates automatically** in Settings › General (on that Mac). It asks
+GitHub for the latest release's `latest.json`, which says the newest version and where its update
+is; the request carries nothing about you or your list. When there's a new version, the app says
+so in the menu bar list and in Settings, and installs it only when you click **Install and
+Restart**. An update installs only if it is signed with the app's own key (its public half is in
+`src-tauri/tauri.conf.json`); anything else is refused. The iPhone app is updated through
+TestFlight (and later the App Store) instead.
 
 ### Contacts
 

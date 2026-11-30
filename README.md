@@ -40,6 +40,12 @@ The people in these screenshots are made up.
 
 Requires macOS 13 (Ventura) or newer.
 
+From then on, Friendship Reminder looks for a new version once a day and offers to install it
+(**Install and Restart**, in the menu bar list and in **Settings → General**). It asks GitHub for
+the latest version and sends nothing about you; you can turn the daily check off in
+**Settings → General**. (Versions before the first one that does this need the new one downloaded
+by hand once.)
+
 ## Build from source
 
 You need [Node.js](https://nodejs.org/) 22+ and [Rust](https://rustup.rs/).

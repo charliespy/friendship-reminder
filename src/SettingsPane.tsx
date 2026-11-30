@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, type DayToggle, type View, type Weekday } from "./api";
 import { AccountSection } from "./AccountSection";
+import { UpdateSection } from "./components/UpdateSection";
 import { useFocusWhenGone } from "./useFocusWhenGone";
 import type { NotificationAccessState } from "./useNotificationAccess";
 import { useAction } from "./useView";
@@ -319,6 +320,9 @@ export function SettingsPane({
           </p>
         )}
       </div>
+
+      {/* The Mac's own updates (the iPhone's come from TestFlight). */}
+      {!phone && <UpdateSection view={view} />}
 
       <AccountSection phone={phone} />
     </section>

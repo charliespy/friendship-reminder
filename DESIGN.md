@@ -349,6 +349,10 @@ People's Select (in the header, beside Add person) turns on select mode: checkbo
 
 ### Status Notes
 - **Banner:** Orange Tint with Label text, 12px, 8px corners, for alerts.
+- **Update line:** in the menu bar list over its footer, when a new version is ready: Accent Tint
+  with Label text, 12px, the large corners, "Version 0.6.0 is ready" and a quiet Install and
+  Restart button. Settings › General's Updates group says the same, with Check Now and the daily
+  check's switch.
 - **Caught up:** a plain group in Label 2, 500, centred, padded 12px.
 - **Empty state:** centred Label 2 text with a 15px 600 title in Label. On People and Today it ends with buttons that start adding someone (a primary Add from Contacts… and an outline Add by name, the header's Add person hidden meanwhile; Add people on iPhone's Today).
 - **First-run guide:** one page at a time, centred in the window (on iPhone, from the top, with full-width buttons at the bottom as in iOS's setup pages). Two 6px dots on top mark the welcome and Contacts pages, the current one in Label; "You're set", shown only after people were added, has none. The welcome's "how it works" and the Contacts page's promises are rows of a line symbol in a 36px accent-tint rounded square, a 600 line and a Label 2 line under it. The line about the next system question sits just above the buttons, in Label 2.

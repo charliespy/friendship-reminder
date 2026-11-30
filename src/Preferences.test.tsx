@@ -68,6 +68,7 @@ function view(people: Person[], unreadableFile: string | null = null): View {
     unreadableFile,
     guideLeft: [],
     notificationsDeclined: false,
+    checkUpdates: true,
   };
 }
 

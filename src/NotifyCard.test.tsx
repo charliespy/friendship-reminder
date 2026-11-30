@@ -13,6 +13,7 @@ function view(people: Person[], notifications = true, notificationsDeclined = fa
     unreadableFile: null,
     guideLeft: [],
     notificationsDeclined,
+    checkUpdates: true,
   };
 }
 

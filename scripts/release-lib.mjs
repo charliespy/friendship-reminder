@@ -525,3 +525,56 @@ export function setCargoLockVersion(text, name, version) {
   if (!re.test(text)) throw new Error(`Cargo.lock has no package "${name}"`);
   return text.replace(re, `$1${version}$2`);
 }
+
+/** The Mac update's file name on the release: no spaces, which GitHub would turn into dots. */
+export function updaterAssetName(version) {
+  return `Friendship-Reminder_${version}_universal.app.tar.gz`;
+}
+
+/**
+ * `latest.json`, which installed copies of the Mac app read to learn of a new version (the updater
+ * plugin's format): the version, its notes, and the universal build for both kinds of Mac with its
+ * signature (the `.sig` file's text, from the app's own signing key).
+ */
+export function updaterManifest({ version, notes, pubDate, signature, url }) {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`not an X.Y.Z version: ${version}`);
+  const sig = signature.trim();
+  if (!sig) throw new Error("the update's signature is empty");
+  const build = { signature: sig, url };
+  return {
+    version,
+    notes: lf(notes).trim(),
+    pub_date: pubDate,
+    platforms: { "darwin-aarch64": build, "darwin-x86_64": build },
+  };
+}
+
+/**
+ * The id of the key behind an updater public key (`plugins.updater.pubkey`, kind "pub") or an
+ * update's signature (the `.sig` file's text, kind "sig"): both are minisign files, base64-encoded,
+ * whose second line holds two bytes of algorithm, the key's 8-byte id, then the 32-byte key ("Ed",
+ * as the app's own check, friends-core's `is_update_key`, wants) or the 64-byte signature. Throws
+ * when it isn't one.
+ */
+export function updaterKeyId(text, kind) {
+  const file = Buffer.from(String(text).trim(), "base64").toString("utf8");
+  const payload = Buffer.from((file.split("\n")[1] ?? "").trim(), "base64");
+  const alg = payload.subarray(0, 2).toString("latin1");
+  const ok =
+    file.startsWith("untrusted comment:") &&
+    (kind === "pub" ? alg === "Ed" && payload.length === 42 : ["Ed", "ED"].includes(alg) && payload.length === 74);
+  if (!ok) throw new Error(`not a minisign ${kind === "pub" ? "public key" : "signature"}`);
+  return payload.subarray(2, 10).toString("hex");
+}
+
+/**
+ * The version an update's signature (the `.sig` file's text) was made for: `tauri build` writes
+ * "version:X.Y.Z" into the signature's trusted comment, its third line, and copies with
+ * `requireSignedVersion` install the update only when it says the version latest.json offers.
+ * Null when it doesn't say.
+ */
+export function updaterSignedVersion(signature) {
+  const file = Buffer.from(String(signature).trim(), "base64").toString("utf8");
+  const trusted = file.split("\n")[2] ?? "";
+  return /(?:^|\s|\t)version:(\S+)/.exec(trusted)?.[1] ?? null;
+}

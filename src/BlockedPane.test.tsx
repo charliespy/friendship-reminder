@@ -32,6 +32,7 @@ function view(today: string, blocked: Blocked[] = []): View {
     unreadableFile: null,
     guideLeft: [],
     notificationsDeclined: false,
+    checkUpdates: true,
   };
 }
 
