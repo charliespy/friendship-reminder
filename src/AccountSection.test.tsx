@@ -65,12 +65,29 @@ describe("AccountSection", () => {
     expect((signInButton() as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("signs out", async () => {
+  it("asks before signing out, saying what happens, and signs out", async () => {
     await open({ status: "signedIn", email: null, warning: null });
     expect(screen.queryByTestId("account-email")).toBeNull();
     signOut.mockResolvedValue({ status: "signedOut", warning: null });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+    expect(signOut).not.toHaveBeenCalled();
+    expect(screen.getByText("Sign out? Your list stays on this Mac but stops syncing.")).toBeTruthy();
+    // Cancel goes back, with nothing done.
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    expect(signOut).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+    expect(signOut).toHaveBeenCalledTimes(1);
     expect(signInButton()).toBeTruthy();
+  });
+
+  it("on iPhone, asks about this iPhone, with a red Sign out", async () => {
+    getAccount.mockResolvedValue({ status: "signedIn", email: null, warning: null });
+    render(<AccountSection phone />);
+    await act(async () => {});
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+    expect(screen.getByText(/stays on this iPhone/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign out" }).className).toContain("btn-danger");
   });
 
   it("keeps focus on the button that takes the pressed one's place", async () => {
@@ -79,9 +96,16 @@ describe("AccountSection", () => {
     signInButton().focus();
     await act(async () => fireEvent.click(signInButton()));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign out" }));
+    // Sign out gives way to its question, with focus on Cancel; Cancel back to Sign out.
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sign out" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
     // Signing out turns every button off until it answers: focus waits for Sign in with Apple.
     let answer: (a: Account) => void = () => {};
     signOut.mockReturnValue(new Promise((r) => (answer = r)));
+    screen.getByRole("button", { name: "Sign out" }).focus();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
     await act(async () => answer({ status: "signedOut", warning: null }));
     expect(document.activeElement).toBe(signInButton());
@@ -177,6 +201,8 @@ describe("AccountSection", () => {
       }),
     );
     expect(screen.getByTestId("sync-status").textContent).toMatch(/Couldn't reach/);
+    // It tries again by itself: a quiet line, not an error.
+    expect(screen.getByTestId("sync-status").className).toBe("hint");
     act(() =>
       pushAccount({ status: "signedIn", email: null, warning: null, sync: { syncing: true, lastSynced: null, error: null } }),
     );

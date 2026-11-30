@@ -348,7 +348,8 @@ fn sign_in(app: &AppHandle, attempt: &str) -> Result<Shown, String> {
     let account = app.state::<Account>();
     let client = account.client()?;
     // A one-off address on this Mac only, on a port the system picks.
-    let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let server = tiny_http::Server::http("127.0.0.1:0")
+        .map_err(|e| crate::plain("Couldn't start signing in. Try again.", e))?;
     let port = server
         .server_addr()
         .to_ip()
@@ -462,6 +463,7 @@ fn finish_sign_in(
                 return Ok(account.view());
             }
             respond(FAILED);
+            eprintln!("friends: sign-in failed: {e:?}");
             return Err(e.to_string());
         }
     };
@@ -503,14 +505,20 @@ fn wait_for_browser(
             return Err("Signing in took too long. Try again.".into());
         }
         // `None`: the time ran out, or the server was unblocked; the loop's checks tell which.
-        let Some(request) = server.recv_timeout(left).map_err(|e| e.to_string())? else {
+        let Some(request) = server
+            .recv_timeout(left)
+            .map_err(|e| crate::plain("Signing in stopped. Try again.", e))?
+        else {
             continue;
         };
         match friends_account::parse_callback(request.url()) {
             Callback::Code(code) => return Ok(Some((code, request))),
             Callback::Failed(reason) => {
                 answer(request, 200, FAILED);
-                return Err(format!("Sign in with Apple didn't finish: {reason}"));
+                return Err(crate::plain(
+                    "Sign in with Apple didn't finish. Try again.",
+                    reason,
+                ));
             }
             Callback::Other => answer(request, 404, "Not found."),
         }
@@ -522,11 +530,11 @@ fn open_in_browser(url: &str) -> Result<(), String> {
     let status = std::process::Command::new("/usr/bin/open")
         .arg(url)
         .status()
-        .map_err(|e| format!("Couldn't open the browser: {e}"))?;
+        .map_err(|e| crate::plain("Couldn't open your browser to sign in. Try again.", e))?;
     if status.success() {
         Ok(())
     } else {
-        Err("Couldn't open the browser.".into())
+        Err("Couldn't open your browser to sign in. Try again.".into())
     }
 }
 
@@ -564,10 +572,12 @@ fn end_on_server(client: Client<HttpTransport>, session: Session) {
 pub async fn sign_out(app: AppHandle) -> Result<Shown, String> {
     blocking(app, |app| {
         let account = app.state::<Account>();
-        let old = account
-            .state()
-            .sign_out(save)
-            .map_err(|e| format!("Couldn't remove the sign-in from the Keychain: {e}"))?;
+        let old = account.state().sign_out(save).map_err(|e| {
+            crate::plain(
+                "Couldn't sign out: the Keychain kept the sign-in. Try again.",
+                e,
+            )
+        })?;
         reset_sync(&account);
         publish(app);
         if let (Some(old), Ok(client)) = (old, account.client()) {
@@ -625,14 +635,15 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_sign_in_comes_back_with_its_reason() {
+    fn a_refused_sign_in_comes_back_as_a_plain_sentence() {
         let (server, port) = server();
         let page = browse(
             port,
             "/auth/callback?error=access_denied&error_description=Nope",
         );
+        // The reason goes to the log; the window says what to do.
         let e = wait_for_browser(&server, || true).unwrap_err();
-        assert!(e.contains("Nope"));
+        assert_eq!(e, "Sign in with Apple didn't finish. Try again.");
         assert!(page.join().unwrap().contains("didn't work"));
     }
 

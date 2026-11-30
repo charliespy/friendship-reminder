@@ -53,7 +53,8 @@ export const SAMPLE: SeedPerson[] = [
   { name: "Theo Marsh", frequencyDays: 90, lastConnected: "2026-09-29" },
 ];
 
-export async function openPreferences(page: Page, tab?: "People" | "Blocked dates" | "Settings") {
+/** Opens the Settings window (preferences.html), at `tab`. */
+export async function openPreferences(page: Page, tab?: "People" | "Blocked dates" | "General") {
   await page.goto("/preferences.html");
   if (tab) await page.getByRole("tab", { name: tab }).click();
 }

@@ -1,4 +1,4 @@
-//! The Mac app: the menu bar icon and its dropdown, the Preferences window, notifications as reminders
+//! The Mac app: the menu bar icon and its dropdown, the Settings window, notifications as reminders
 //! come up, open at login, and the Dock icon.
 
 use std::sync::Mutex;
@@ -6,14 +6,16 @@ use std::time::{Duration, Instant};
 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, LogicalPosition, Manager, Rect, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::{account, lock, publish_if_changed, today, State};
+use crate::{account, ask_to_show, lock, publish_if_changed, today, Show, State, SHOW_PERSON};
 
 const DROPDOWN: &str = "dropdown";
+/// The Settings window (called Preferences before macOS 13, and still in the code).
 const PREFERENCES: &str = "preferences";
 const TRAY_ID: &str = "friends";
 /// How often to check for missed targets and reminders to send. Cheap, and it also covers the Mac
@@ -21,6 +23,9 @@ const TRAY_ID: &str = "friends";
 const TICK_EVERY: Duration = Duration::from_secs(60);
 /// The dropdown's width in points (tauri.conf.json).
 const DROPDOWN_WIDTH: f64 = 360.0;
+/// The dropdown's height fits its list, between these, in points (the most is tauri.conf.json's).
+const DROPDOWN_MIN_HEIGHT: f64 = 220.0;
+const DROPDOWN_MAX_HEIGHT: f64 = 520.0;
 /// Pressing the menu bar icon takes focus from the open dropdown, which hides it; a press on the icon
 /// within this time of that is the same press, and must not show the dropdown again.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
@@ -28,11 +33,14 @@ const REOPEN_GUARD: Duration = Duration::from_millis(300);
 /// When the dropdown last hid itself because it lost focus.
 struct DropdownHiddenAt(Mutex<Option<Instant>>);
 
+/// Where the dropdown was last placed, in points: its top-left corner, kept when its height changes.
+struct DropdownAt(Mutex<Option<(f64, f64)>>);
+
 /// The Mac's plugins: one copy at a time, and open at login.
 pub fn plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // Opening the app again (from Finder or Spotlight) opens Preferences instead of a second copy.
+            // Opening the app again (from Finder or Spotlight) opens Settings instead of a second copy.
             let _ = show_preferences(app);
         }))
         .plugin(
@@ -104,8 +112,13 @@ pub fn show_count(app: &AppHandle, due: usize) {
 
 #[tauri::command]
 pub async fn get_launch_at_login(app: AppHandle) -> Result<bool, String> {
-    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|e| crate::plain(LOGIN_UNREAD, e))
 }
+
+/// What Open at login says when macOS won't tell whether it's on.
+const LOGIN_UNREAD: &str = "Couldn't check Open at login. Try again later.";
 
 #[tauri::command]
 pub async fn set_launch_at_login(app: AppHandle, on: bool) -> Result<bool, String> {
@@ -115,13 +128,61 @@ pub async fn set_launch_at_login(app: AppHandle, on: bool) -> Result<bool, Strin
     } else {
         launcher.disable()
     };
-    result.map_err(|e| format!("macOS didn't accept the change: {e}"))?;
-    launcher.is_enabled().map_err(|e| e.to_string())
+    result.map_err(|e| {
+        crate::plain(
+            "macOS didn't accept the change. Check Login Items in System Settings.",
+            e,
+        )
+    })?;
+    launcher
+        .is_enabled()
+        .map_err(|e| crate::plain(LOGIN_UNREAD, e))
 }
 
+/// Opens Settings; `show` (from the dropdown) is "people" or "addPerson" for People or its Add person.
 #[tauri::command]
-pub fn open_preferences(app: AppHandle) -> Result<(), String> {
-    show_preferences(&app).map_err(|e| e.to_string())
+pub fn open_preferences(app: AppHandle, show: Option<String>) -> Result<(), String> {
+    let show = match show.as_deref() {
+        Some("people") => Some(Show::People),
+        Some("addPerson") => Some(Show::AddPerson),
+        _ => None,
+    };
+    if let Some(s) = show {
+        ask_to_show(&app, s);
+    }
+    show_preferences(&app).map_err(|e| {
+        crate::plain(
+            "Couldn't open Settings. Try again, or quit and reopen Friendship Reminder.",
+            e,
+        )
+    })?;
+    if show.is_some() {
+        let _ = app.emit(SHOW_PERSON, ());
+    }
+    Ok(())
+}
+
+/// The dropdown's height, in points, to fit its list: kept between the least and the most, and
+/// with its top where it was (macOS keeps a window's bottom edge when it resizes).
+#[tauri::command]
+pub fn fit_dropdown(app: AppHandle, height: f64) {
+    let Some(w) = app.get_webview_window(DROPDOWN) else {
+        return;
+    };
+    let height = if height.is_finite() {
+        height.clamp(DROPDOWN_MIN_HEIGHT, DROPDOWN_MAX_HEIGHT)
+    } else {
+        DROPDOWN_MAX_HEIGHT
+    };
+    let _ = w.set_size(LogicalSize::new(DROPDOWN_WIDTH, height));
+    let at = *app
+        .state::<DropdownAt>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some((x, y)) = at {
+        let _ = w.set_position(LogicalPosition::new(x, y));
+    }
 }
 
 #[tauri::command]
@@ -145,7 +206,7 @@ pub fn show_preferences(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     }
     let w = WebviewWindowBuilder::new(app, PREFERENCES, WebviewUrl::App("preferences.html".into()))
-        .title("Friendship Reminder")
+        .title("Friendship Reminder Settings")
         .inner_size(720.0, 520.0)
         .min_inner_size(600.0, 440.0)
         .resizable(true)
@@ -281,6 +342,10 @@ fn toggle_dropdown(app: &AppHandle, icon: Rect) {
     );
     // In points, which macOS places as they are, whatever screen the dropdown was on before.
     let _ = w.set_position(LogicalPosition::new(x, y));
+    *app.state::<DropdownAt>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some((x, y));
     let _ = w.show();
     let _ = w.set_focus();
 }
@@ -324,6 +389,7 @@ fn tick(app: &AppHandle) {
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     app.manage(DropdownHiddenAt(Mutex::new(None)));
+    app.manage(DropdownAt(Mutex::new(None)));
     move_login_item_from_old_app(&handle);
 
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
@@ -388,7 +454,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
 /// Friendship Reminder lives in both the menu bar and the Dock. Clicking its Dock icon, or opening it again from
 /// Finder or Spotlight while it runs (macOS doesn't start a second copy), sends the running one a
-/// "reopen". Show Preferences, so the app is reachable even when its menu bar icon is hidden (a full
+/// "reopen". Show Settings, so the app is reachable even when its menu bar icon is hidden (a full
 /// menu bar, the notch).
 pub fn on_event(app: &AppHandle, event: &tauri::RunEvent) {
     if let tauri::RunEvent::Reopen { .. } = event {

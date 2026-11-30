@@ -237,10 +237,7 @@ pub fn bookings(plan: &[Planned], now: NaiveDateTime) -> Vec<Booking> {
 /// What a reminder about `person` says.
 pub fn reminder_text(person: &Person) -> String {
     if person.overdue {
-        format!(
-            "You meant to reach out to {} — there's still time this round.",
-            person.name
-        )
+        format!("Still a good time to reach out to {}.", person.name)
     } else {
         format!("It's time to reach out to {}.", person.name)
     }
@@ -339,9 +336,11 @@ impl App {
         if self.data != before {
             if let Err(e) = self.store.save(&self.data) {
                 self.data = before;
+                // The system's words go to the log; the window gets what to do.
+                eprintln!("friends: couldn't save: {e}");
                 return Err(ApiError::new(
                     ErrorKind::Storage,
-                    format!("Couldn't save your changes: {e}"),
+                    "Couldn't save your changes. Check that there's free space, then try again.",
                 ));
             }
         }

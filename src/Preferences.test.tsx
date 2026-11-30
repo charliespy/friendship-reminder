@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Person, View } from "./api";
+import type { Person, ShowRequest, View } from "./api";
 
 const getView = vi.fn<() => Promise<View>>();
 const onViewChanged = vi.fn<(f: (v: View) => void) => Promise<() => void>>();
 const getLaunchAtLogin = vi.fn<() => Promise<boolean>>();
 const setDayToggle = vi.fn<(t: string, d?: string[]) => Promise<View>>();
-const takeShownPerson = vi.fn<() => Promise<number | null>>();
+const takeShownPerson = vi.fn<() => Promise<ShowRequest | null>>();
 const onShowPerson = vi.fn<(f: () => void) => Promise<() => void>>();
 
 vi.mock("./api", async (orig) => ({
@@ -102,27 +102,55 @@ describe("Preferences", () => {
   });
 
   it("opened from a contact card's link, shows that person in People", async () => {
-    takeShownPerson.mockResolvedValueOnce(2);
+    takeShownPerson.mockResolvedValueOnce({ show: "person", id: 2 });
     await open(view([person({ id: 1 }), person({ id: 2, name: "Lena Fischer" })]));
     expect(tab(/^People/).getAttribute("aria-selected")).toBe("true");
     const rows = screen.getAllByTestId("person-row");
     expect(rows.map((r) => r.className.includes("is-highlighted"))).toEqual([false, true]);
+    expect(screen.queryByText("That person isn't in your list any more.")).toBeNull();
+  });
+
+  it("says so when a contact card's link was to someone no longer in the list", async () => {
+    takeShownPerson.mockResolvedValueOnce({ show: "missingPerson" });
+    await open(view([MAYA]));
+    expect(tab(/^People/).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("status").textContent).toBe("That person isn't in your list any more.");
+  });
+
+  it("opened from the dropdown's Add people…, focuses Add person", async () => {
+    takeShownPerson.mockResolvedValueOnce({ show: "addPerson" });
+    await open(view([]));
+    expect(tab(/^People/).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add person" }));
+  });
+
+  it("greys the selected tab while the window isn't in front", async () => {
+    await open(view([]));
+    const prefs = document.querySelector(".prefs")!;
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    expect(prefs.classList.contains("is-inactive")).toBe(true);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(prefs.classList.contains("is-inactive")).toBe(false);
   });
 
   it("starts on People, and switches tabs and panels together", async () => {
     await open(view([]));
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["People", "Blocked dates", "Settings"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["People", "Blocked dates", "General"]);
     const shown = () => ({
       people: [tab(/^People/).getAttribute("aria-selected"), panel("people").hidden],
       blocked: [tab(/^Blocked dates/).getAttribute("aria-selected"), panel("blocked").hidden],
-      settings: [tab(/^Settings/).getAttribute("aria-selected"), panel("settings").hidden],
+      settings: [tab(/^General/).getAttribute("aria-selected"), panel("settings").hidden],
     });
     expect(shown()).toEqual({ people: ["true", false], blocked: ["false", true], settings: ["false", true] });
 
     fireEvent.click(tab(/^Blocked dates/));
     expect(shown()).toEqual({ people: ["false", true], blocked: ["true", false], settings: ["false", true] });
 
-    fireEvent.click(tab(/^Settings/));
+    fireEvent.click(tab(/^General/));
     expect(shown()).toEqual({ people: ["false", true], blocked: ["false", true], settings: ["true", false] });
 
     // Each tab names the panel it controls, and each panel the tab that labels it.
@@ -138,7 +166,7 @@ describe("Preferences", () => {
     const tabStops = () => screen.getAllByRole("tab").map((t) => t.tabIndex);
     const people = tab(/^People/);
     const blocked = tab(/^Blocked dates/);
-    const settings = tab(/^Settings/);
+    const settings = tab(/^General/);
     expect(tabStops()).toEqual([0, -1, -1]);
 
     people.focus();
@@ -182,7 +210,7 @@ describe("Preferences", () => {
     fireEvent.click(blocked);
     expect(document.activeElement).toBe(blocked);
     fireEvent.keyDown(blocked, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(tab(/^Settings/));
+    expect(document.activeElement).toBe(tab(/^General/));
   });
 
   it("moves from the focused tab when a contact card's link selected another", async () => {
@@ -192,14 +220,14 @@ describe("Preferences", () => {
       return Promise.resolve(() => {});
     });
     await open(view([MAYA]));
-    const settings = tab(/^Settings/);
+    const settings = tab(/^General/);
     fireEvent.click(settings);
-    takeShownPerson.mockResolvedValueOnce(1);
+    takeShownPerson.mockResolvedValueOnce({ show: "person", id: 1 });
     await act(async () => linkCame());
     // The link's person is asked for in the background: wait until People is selected.
     await waitFor(() => expect(tab(/^People/).getAttribute("aria-selected")).toBe("true"));
     expect(document.activeElement).toBe(settings);
-    // Down from Settings, where focus is, wraps round to People; not on from People to Blocked dates.
+    // Down from General, where focus is, wraps round to People; not on from People to Blocked dates.
     fireEvent.keyDown(settings, { key: "ArrowDown" });
     expect(document.activeElement).toBe(tab(/^People/));
     expect(tab(/^People/).getAttribute("aria-selected")).toBe("true");
@@ -242,12 +270,13 @@ describe("Preferences", () => {
     setDayToggle.mockReset();
     setDayToggle.mockResolvedValue(view([]));
     await open(view([MAYA]));
-    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Settings" })));
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "General" })));
     const save = () => screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
-    expect(save().disabled).toBe(true);
+    // Discard and Save show only once there's a change to save.
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Days you're free" })).toBeNull();
-    // Pick Custom day: the days show, nothing is sent yet.
-    await act(async () => fireEvent.click(screen.getByLabelText(/Custom day/)));
+    // Pick Custom days: the days show, nothing is sent yet.
+    await act(async () => fireEvent.click(screen.getByLabelText(/Custom days/)));
     expect(screen.getByRole("group", { name: "Days you're free" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("Not saved yet.");
     const day = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -262,27 +291,27 @@ describe("Preferences", () => {
     setDayToggle.mockReset();
     setDayToggle.mockResolvedValue(view([]));
     await open(view([MAYA]));
-    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Settings" })));
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "General" })));
     await act(async () => fireEvent.click(screen.getByLabelText(/Weekdays only/)));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
     // The command returned; the view with the new setting hasn't come yet.
     expect((screen.getByLabelText(/Weekdays only/) as HTMLInputElement).checked).toBe(true);
   });
 
-  it("keeps days picked under Custom day while another choice is tried", async () => {
+  it("keeps days picked under Custom days while another choice is tried", async () => {
     await open(view([MAYA]));
-    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Settings" })));
-    await act(async () => fireEvent.click(screen.getByLabelText(/Custom day/)));
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "General" })));
+    await act(async () => fireEvent.click(screen.getByLabelText(/Custom days/)));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Monday" })));
     await act(async () => fireEvent.click(screen.getByLabelText(/Weekends only/)));
-    await act(async () => fireEvent.click(screen.getByLabelText(/Custom day/)));
+    await act(async () => fireEvent.click(screen.getByLabelText(/Custom days/)));
     expect(screen.getByRole("button", { name: "Monday" }).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("puts the saved setting back on Discard", async () => {
     setDayToggle.mockReset();
     await open(view([MAYA]));
-    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Settings" })));
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "General" })));
     await act(async () => fireEvent.click(screen.getByLabelText(/Weekdays only/)));
     expect((screen.getByLabelText(/Weekdays only/) as HTMLInputElement).checked).toBe(true);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Discard" })));
@@ -295,7 +324,7 @@ describe("Preferences", () => {
     const custom = view([MAYA]);
     custom.settings = { ...custom.settings, dayToggle: "custom", customDays: ["sun"] };
     await open(custom);
-    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Settings" })));
+    await act(async () => fireEvent.click(screen.getByRole("tab", { name: "General" })));
     expect((screen.getByRole("button", { name: "Sunday" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Monday" }) as HTMLButtonElement).disabled).toBe(false);
   });

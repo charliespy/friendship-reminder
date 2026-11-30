@@ -1,5 +1,5 @@
 /**
- * Preferences › Settings: which days count, notifications, launch at login, and the account. On the
+ * Settings › General on the Mac, the Settings tab on iPhone: which days count, notifications, launch at login, and the account. On the
  * iPhone (`phone`) there's no launch at login, and due people show in the Today tab.
  */
 import { useEffect, useRef, useState } from "react";
@@ -9,10 +9,12 @@ import { useFocusWhenGone } from "./useFocusWhenGone";
 import type { NotificationAccessState } from "./useNotificationAccess";
 import { useAction } from "./useView";
 
+// One short line each; the group's footer says the rest. "heads‑up" has a non-breaking hyphen
+// (U+2011), so a narrow screen never splits it.
 const TOGGLES: { value: DayToggle; title: string; text: string }[] = [
-  { value: "weekendsOnly", title: "Weekends only", text: "Aim for a Saturday or Sunday. The reminder comes on the Monday before, so there's time to plan." },
-  { value: "weekdaysOnly", title: "Weekdays only", text: "Aim for Monday to Friday, like a lunch or a call." },
-  { value: "custom", title: "Custom day", text: "Aim only for the days you're free. A missed day moves to the next one you picked. Weekend days still get a Monday heads-up." },
+  { value: "weekendsOnly", title: "Weekends only", text: "Saturday or Sunday, with a Monday heads‑up." },
+  { value: "weekdaysOnly", title: "Weekdays only", text: "Monday to Friday, like a lunch or a call." },
+  { value: "custom", title: "Custom days", text: "Only the days you pick." },
 ];
 
 const WEEK: { day: Weekday; short: string; name: string }[] = [
@@ -25,7 +27,7 @@ const WEEK: { day: Weekday; short: string; name: string }[] = [
   { day: "sun", short: "S", name: "Sunday" },
 ];
 
-/** The days picked under "Custom day": one button per day, on while picked. Changes wait for Save. */
+/** The days picked under "Custom days": one button per day, on while picked. Changes wait for Save. */
 function DayPicker({
   days,
   disabled,
@@ -137,30 +139,30 @@ function DaySetting({ view }: { view: View }) {
           ),
         ])}
       </div>
-      <p className="hint">Saving reschedules everyone from the last time you were in touch.</p>
+      <p className="hint">
+        A weekend day's reminder comes on the Monday before, so there's time to plan. A missed day moves to
+        the next one that counts. Saving a change reschedules everyone from the last time you were in touch.
+      </p>
       {save.error && (
         <p className="error" role="alert">
           {save.error}
         </p>
       )}
-      <div className="form-actions settings-actions">
+      {/* Discard and Save only while there's a change to save; the status line stays, for "Saved." */}
+      <div className={changed || save.busy || justSaved ? "form-actions settings-actions" : "form-actions settings-actions is-quiet"}>
         <p className="settings-status" role="status">
           {changed ? "Not saved yet." : justSaved ? "Saved." : ""}
         </p>
-        {changed && (
-          <button type="button" className="btn btn-quiet" disabled={save.busy} onClick={discard}>
-            Discard
-          </button>
+        {(changed || save.busy) && (
+          <>
+            <button type="button" className="btn btn-quiet" disabled={save.busy} onClick={discard}>
+              Discard
+            </button>
+            <button ref={saveButton} type="button" className="btn btn-primary" disabled={save.busy} onClick={onSave}>
+              Save
+            </button>
+          </>
         )}
-        <button
-          ref={saveButton}
-          type="button"
-          className="btn btn-primary"
-          disabled={!changed || save.busy}
-          onClick={onSave}
-        >
-          Save
-        </button>
       </div>
     </fieldset>
   );
@@ -242,7 +244,7 @@ export function SettingsPane({
     <section aria-labelledby="settings-title">
       <header className="pane-header">
         <div>
-          <h2 id="settings-title">Settings</h2>
+          <h2 id="settings-title">{phone ? "Settings" : "General"}</h2>
           <p>Which days count for meeting up, and how Friendship Reminder reminds you.</p>
         </div>
       </header>
@@ -273,19 +275,16 @@ export function SettingsPane({
             <div className="choice-note">
               <p className="hint">
                 {access?.access === "notAsked"
-                  ? "iOS hasn't been asked to let Friendship Reminder send notifications yet."
-                  : "Couldn't check whether iOS lets Friendship Reminder send notifications."}
+                  ? "Notifications aren't turned on for Friendship yet."
+                  : "Couldn't check whether notifications are on for Friendship."}
               </p>
               <button type="button" className="btn btn-outline btn-sm" disabled={access?.busy} onClick={access?.allow}>
-                Allow notifications
+                Turn on notifications
               </button>
             </div>
           )}
           {view.settings.notifications && access?.access === "denied" && (
-            <p className="hint choice-note">
-              Notifications are off for Friendship Reminder. To get them, turn them on in Settings › Apps › Friendship
-              Reminder › Notifications.
-            </p>
+            <p className="hint choice-note">Notifications are off for Friendship in the Settings app.</p>
           )}
           {!phone && (
             <label className="choice">

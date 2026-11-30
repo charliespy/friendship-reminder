@@ -218,6 +218,9 @@ fn write_links(store: &CNContactStore, links: &[(String, String)]) -> Result<(),
     }
 }
 
+/// What the user sees when the address book can't be read.
+const READ_FAILED: &str = "Couldn't read your contacts. Try again.";
+
 fn storage_error(message: String) -> ApiError {
     ApiError::new(ErrorKind::Storage, message)
 }
@@ -236,8 +239,7 @@ fn list(
         Access::Full => false,
         Access::Limited { .. } => true,
     };
-    let cards = read_cards(store)
-        .map_err(|e| storage_error(format!("Couldn't read your contacts: {e}")))?;
+    let cards = read_cards(store).map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?;
     let now: Vec<String> = cards.iter().map(|c| c.id.clone()).collect();
     let just_shared_some = matches!(access, Access::Limited { just_now: true });
     let chosen = Chosen::when_listing(limited, just_shared_some, before.as_deref(), &now);
@@ -265,7 +267,7 @@ pub async fn list_contacts(app: AppHandle, ask: bool) -> Result<ContactList, Api
         list(&app, &store, access, None)
     })
     .await
-    .map_err(|e| storage_error(e.to_string()))?
+    .map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?
 }
 
 /// Sends the user to the app's page in iOS Settings to share more contacts (when only some are
@@ -277,7 +279,7 @@ pub async fn share_more_contacts(app: AppHandle) -> Result<ContactList, ApiError
         // SAFETY: a new store, as in list_contacts.
         let store = unsafe { CNContactStore::new() };
         let before: Vec<String> = read_cards(&store)
-            .map_err(|e| storage_error(format!("Couldn't read your contacts: {e}")))?
+            .map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?
             .into_iter()
             .map(|c| c.id)
             .collect();
@@ -295,7 +297,7 @@ pub async fn share_more_contacts(app: AppHandle) -> Result<ContactList, ApiError
         list(&app, &store, access, Some(before))
     })
     .await
-    .map_err(|e| storage_error(e.to_string()))?
+    .map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?
 }
 
 /// Adds the people picked in Contacts, then writes the app's link onto the card of each one added.

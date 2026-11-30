@@ -5,7 +5,7 @@ const ANA = { name: "Ana Torres", frequencyDays: 30 as const, lastConnected: "20
 
 test("switching to weekdays reschedules everyone", async ({ page, request }) => {
   await seed(request, { people: [ANA] });
-  await openPreferences(page, "Settings");
+  await openPreferences(page, "General");
   await expect(page.getByLabel(/Weekends only/)).toBeChecked();
   // Controlled inputs change only after the round trip to the app, so click and then wait.
   await page.getByLabel(/Weekdays only/).click();
@@ -17,11 +17,11 @@ test("switching to weekdays reschedules everyone", async ({ page, request }) => 
   await expect(page.getByTestId("person-row")).toContainText("Reminder in 4 weeks, Fri, Dec 18");
 });
 
-test("Custom day aims only for the days picked", async ({ page, request }) => {
+test("Custom days aims only for the days picked", async ({ page, request }) => {
   await seed(request, { people: [ANA] });
-  await openPreferences(page, "Settings");
-  await page.getByLabel(/Custom day/).click();
-  await expect(page.getByLabel(/Custom day/)).toBeChecked();
+  await openPreferences(page, "General");
+  await page.getByLabel(/Custom days/).click();
+  await expect(page.getByLabel(/Custom days/)).toBeChecked();
   await page.getByRole("button", { name: "Save" }).click();
   const days = page.getByRole("group", { name: "Days you're free" });
   // All seven at first: Nov 18 + 30 = Fri Dec 18 stays.
@@ -29,13 +29,13 @@ test("Custom day aims only for the days picked", async ({ page, request }) => {
   await page.getByRole("tab", { name: "People" }).click();
   await expect(page.getByTestId("person-row")).toContainText("Reminder in 4 weeks, Fri, Dec 18");
   // Not free on Fridays: Saturday Dec 19 instead, with the Monday heads-up.
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "General" }).click();
   await days.getByRole("button", { name: "Friday" }).click();
   await expect(days.getByRole("button", { name: "Friday" })).toHaveAttribute("aria-pressed", "false");
   // Not until Save.
   await page.getByRole("tab", { name: "People" }).click();
   await expect(page.getByTestId("person-row")).toContainText("Reminder in 4 weeks, Fri, Dec 18");
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "General" }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toHaveText("Saved.");
   await page.getByRole("tab", { name: "People" }).click();
@@ -47,7 +47,7 @@ test("after Save or Discard, focus goes to the day setting now chosen, not to th
   request,
 }) => {
   await seed(request, { people: [ANA] });
-  await openPreferences(page, "Settings");
+  await openPreferences(page, "General");
   const press = async (name: string) => {
     await page.getByRole("button", { name, exact: true }).focus();
     await page.keyboard.press("Enter");
@@ -62,9 +62,9 @@ test("after Save or Discard, focus goes to the day setting now chosen, not to th
   await expect(page.getByLabel(/Weekdays only/)).toBeFocused();
 
   // Discard goes away, and Save turns off.
-  await page.getByLabel(/Custom day/).focus();
+  await page.getByLabel(/Custom days/).focus();
   await page.keyboard.press("Space");
-  await expect(page.getByLabel(/Custom day/)).toBeChecked();
+  await expect(page.getByLabel(/Custom days/)).toBeChecked();
   await press("Discard");
   await expect(page.getByLabel(/Weekdays only/)).toBeChecked();
   await expect(page.getByLabel(/Weekdays only/)).toBeFocused();
@@ -85,7 +85,7 @@ test("after Save or Discard, focus goes to the day setting now chosen, not to th
 
 test("notifications and open at login can be switched off and on", async ({ page, request }) => {
   await seed(request);
-  await openPreferences(page, "Settings");
+  await openPreferences(page, "General");
   const notify = page.getByLabel(/Send a notification/);
   const login = page.getByLabel(/Open at login/);
   await expect(notify).toBeChecked();
@@ -95,7 +95,7 @@ test("notifications and open at login can be switched off and on", async ({ page
   await login.click();
   await expect(login).toBeChecked();
   await page.reload();
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "General" }).click();
   await expect(notify).not.toBeChecked();
   await expect(login).toBeChecked();
 });
@@ -109,19 +109,21 @@ test("a weekend that goes by without Done pushes the person to the next one", as
   // The weekend goes by.
   await setToday(request, "2026-12-07");
   await page.reload();
-  await expect(page.getByTestId("due-person")).toContainText("Missed last time · aim for Sat, Dec 12");
+  await expect(page.getByTestId("due-person")).toContainText("Missed Sat, Dec 5 · next Sat, Dec 12");
 });
 
 test("signing in with Apple shows the account, and signing out clears it", async ({ page, request }) => {
   await seed(request);
-  await openPreferences(page, "Settings");
+  await openPreferences(page, "General");
   // The test server stands in for Apple's sheet and the account server.
   await page.getByRole("button", { name: /Sign in with Apple/ }).click();
   await expect(page.getByText("Signed in with Apple")).toBeVisible();
   await expect(page.getByTestId("account-email")).toHaveText("ana.torres@example.com");
   await page.reload();
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "General" }).click();
   await expect(page.getByText("Signed in with Apple")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("Sign out? Your list stays on this Mac but stops syncing.")).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: /Sign in with Apple/ })).toBeEnabled();
 });
@@ -147,7 +149,7 @@ test("when the account's buttons swap, focus goes to the one that took the press
     await page.keyboard.press("Enter");
   };
   await seed(request, { people: [ANA] });
-  await openPreferences(page, "Settings");
+  await openPreferences(page, "General");
 
   // Sign in with Apple gives way to Cancel while it waits, and Cancel back to Sign in with Apple.
   await press(/Sign in with Apple/);
@@ -160,6 +162,9 @@ test("when the account's buttons swap, focus goes to the one that took the press
   await page.keyboard.press("Enter");
   await expect(page.getByText("Signed in with Apple")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeFocused();
+  // Sign out asks first, with focus on Cancel.
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await press("Sign out");
   await expect(page.getByRole("button", { name: /Sign in with Apple/ })).toBeFocused();
 });

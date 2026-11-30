@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SAMPLE, answerDone, seed } from "./helpers";
+import { SAMPLE, answerDone, seed, type SeedPerson } from "./helpers";
 
 test("lists who to reach out to now and who's coming up", async ({ page, request }) => {
   await seed(request, { people: SAMPLE });
@@ -8,9 +8,21 @@ test("lists who to reach out to now and who's coming up", async ({ page, request
   await expect(page.getByText("Wed, Nov 18")).toBeVisible();
   const due = page.getByTestId("due-person");
   await expect(due).toHaveCount(3);
-  await expect(due.first()).toContainText("Missed last time · aim for Sat, Nov 21");
+  // The weekend of Nov 14-15 went by: the row names that Saturday, then the next.
+  await expect(due.first()).toContainText("Missed Sat, Nov 14 · next Sat, Nov 21");
   await expect(page.getByTestId("upcoming-person")).toHaveCount(3);
   await expect(page.getByTestId("upcoming-person").first()).toContainText("Sam Whitfield");
+  await expect(page.getByTestId("upcoming-person").first()).toContainText("In 4 weeks · Mon, Dec 14");
+  // Everyone fits: no "All 6 people…".
+  await expect(page.getByRole("button", { name: /^All \d+ people/ })).toHaveCount(0);
+  // Each row's text stays on one line in the dropdown's width.
+  for (const meta of await page.locator(".person-meta").all()) {
+    const { height, lineHeight } = await meta.evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+    }));
+    expect(height).toBeLessThan(lineHeight * 1.5);
+  }
 });
 
 test("Done moves a person from now to later", async ({ page, request }) => {
@@ -27,12 +39,49 @@ test("Done moves a person from now to later", async ({ page, request }) => {
   await expect(upcoming.first()).toContainText("Mon, Dec 14");
 });
 
-test("an empty list points to Preferences", async ({ page, request }) => {
+test("an empty list leads to Settings, at Add person", async ({ page, request }) => {
   await seed(request);
   await page.goto("/");
   await expect(page.getByText("Nobody here yet")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Preferences…" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Settings…" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Quit Friendship Reminder" })).toBeVisible();
+  await page.getByRole("button", { name: "Add people…" }).click();
+  // The Settings window that opens goes to People, with Add person focused.
+  await page.goto("/preferences.html");
+  await expect(page.getByRole("tab", { name: "People" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Add person" })).toBeFocused();
+});
+
+test("Coming up offers the whole list when it can't show everyone", async ({ page, request }) => {
+  const more: SeedPerson[] = ["Ana Torres", "Ben Okafor", "Grace Lee"].map((name) => ({
+    name,
+    frequencyDays: 365,
+    lastConnected: "2026-06-01",
+  }));
+  await seed(request, { people: [...SAMPLE, ...more] });
+  await page.goto("/");
+  await expect(page.getByTestId("upcoming-person")).toHaveCount(5);
+  await page.getByRole("button", { name: "All 9 people…" }).click();
+  await page.goto("/preferences.html");
+  await expect(page.getByRole("tab", { name: /^People/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("the arrow keys move between the dropdown's buttons", async ({ page, request }) => {
+  await seed(request, { people: SAMPLE.slice(0, 2) });
+  await page.goto("/");
+  await expect(page.getByTestId("due-person")).toHaveCount(2);
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("button", { name: "Mark Jonah Okafor as done" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("button", { name: "Mark Maya Chen as done" })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(page.getByRole("button", { name: "Quit Friendship Reminder" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("button", { name: "Settings…" })).toBeFocused();
+  await page.keyboard.press("Home");
+  // Return presses the focused one: Done's question opens.
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 test("everyone done says all caught up", async ({ page, request }) => {

@@ -56,7 +56,7 @@ test("signing in on the first page leads to Contacts, which can be skipped", asy
   await expect(page.getByRole("heading", { name: "Who do you want to keep up with?" })).toBeVisible();
   await page.getByRole("button", { name: "Skip" }).click();
   await expect(page.getByText("Nobody yet")).toBeVisible();
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "General" }).click();
   await expect(page.getByText("Signed in with Apple")).toBeVisible();
 });
 
@@ -377,7 +377,7 @@ test("the link on a contact card opens the app at that person", async ({ page, r
   expect(String(id)).toBe(await iris.getAttribute("data-person-id"));
 
   // The app comes forward on People, at Iris, lit up for a moment.
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "General" }).click();
   await page.reload();
   await expect(page.getByRole("tab", { name: /People/ })).toHaveAttribute("aria-selected", "true");
   await expect(iris).toHaveClass(/is-highlighted/);

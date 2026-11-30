@@ -49,7 +49,10 @@ impl std::fmt::Display for SyncError {
             SyncError::Unreachable(_) => {
                 f.write_str("Couldn't reach your Friendship Reminder account. Friendship Reminder will try again.")
             }
-            SyncError::Failed(m) => write!(f, "Couldn't sync with your Friendship Reminder account: {m}"),
+            // Why is in the Debug form, for the log.
+            SyncError::Failed(_) => f.write_str(
+                "Couldn't sync with your Friendship Reminder account. Friendship Reminder will try again.",
+            ),
             SyncError::Renew(m) => f.write_str(m),
             SyncError::SignedOut => f.write_str("Signed out before syncing finished."),
         }

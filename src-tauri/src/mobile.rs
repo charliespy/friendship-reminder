@@ -74,7 +74,7 @@ pub fn notification_access(app: &AppHandle) -> Result<NotificationAccess, String
     app.notification()
         .permission_state()
         .map(access_of)
-        .map_err(|e| e.to_string())
+        .map_err(|e| crate::plain("Couldn't check whether notifications are on. Try again.", e))
 }
 
 /// Shows iOS's question the first time and waits for the answer (iOS remembers it; later it just
@@ -83,7 +83,7 @@ pub fn allow_notifications(app: &AppHandle) -> Result<NotificationAccess, String
     let state = app
         .notification()
         .request_permission()
-        .map_err(|e| format!("Couldn't ask to send notifications: {e}"))?;
+        .map_err(|e| crate::plain("Couldn't turn on notifications. Try again.", e))?;
     views_changed(app);
     Ok(access_of(state))
 }

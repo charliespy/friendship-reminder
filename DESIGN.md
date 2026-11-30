@@ -16,7 +16,7 @@ colors:
   accent: "#007aff"
   on-accent: "#ffffff"
   accent-tint: "rgb(0 122 255 / 12%)"
-  focus: "rgb(0 122 255 / 45%)"
+  focus: "rgb(0 122 255 / 60%)"
   selection: "rgb(0 122 255 / 22%)"
   orange: "#b25000"
   orange-tint: "rgb(255 149 0 / 16%)"
@@ -196,7 +196,7 @@ Friendship Reminder looks like an app Apple shipped. It borrows System Settings:
 
 There is one colour: the Mac's own accent, the one the user picked in System Settings > Appearance. It is blue unless they chose another. It marks the main action and what is selected. Orange marks a missed day. Red is kept for deleting and errors. Everything else is grey.
 
-The app is small and dense, at Mac control sizes. Type is the system face, 11 to 20px, with tabular figures. One 48px row and one 28px disc are shared by the dropdown and Preferences. Light and dark mode follow the Mac, with the same roles in both.
+The app is small and dense, at Mac control sizes. Type is the system face, 11 to 20px, with tabular figures. One 48px row and one 28px disc are shared by the dropdown and Settings. Light and dark mode follow the Mac, with the same roles in both.
 
 **Key Characteristics:**
 - Window grey, white groups with a hairline edge, label greys; dark mode keeps the same roles.
@@ -211,7 +211,7 @@ Neutral system greys, with the user's own accent as the one colour.
 
 ### Primary
 - **Mac Accent** (`-apple-system-control-accent`, fallback system blue): primary buttons, the selected sidebar row, the count tag, checkbox and radio fills, the caret, the focus ring and text selection. In WebKit it follows the Mac's accent setting, light and dark. Elsewhere it falls back to system blue (#007aff, dark #0a84ff).
-- **Accent Tint, Focus, Selection** (accent at 12%, 45% and 22%): the selection bar's fill, the 3px focus ring, and selected text. When `color-mix` is supported they are mixed from the live accent, so they follow the user's colour too.
+- **Accent Tint, Focus, Selection** (accent at 12%, 60% and 22%; the ring is 55% in dark mode): the selection bar's fill, the 3px focus ring, and selected text. When `color-mix` is supported they are mixed from the live accent, so they follow the user's colour too.
 - **On Accent** (white): text on accent fills. On the selected sidebar row the count tag flips to white with accent text.
 
 ### Secondary
@@ -221,8 +221,8 @@ Neutral system greys, with the user's own accent as the one colour.
 - **Delete Red** (text light #d70015 / dark #ff6961; fill light #e0352b / dark #d93a30): the delete button fill and error messages. Nothing else.
 
 ### Neutral
-- **Window Grey** (dark #1e1e1e): the ground of the dropdown and the Preferences pane.
-- **Sidebar Grey** (dark #282828): the Preferences source list.
+- **Window Grey** (dark #1e1e1e): the ground of the dropdown and the Settings pane.
+- **Sidebar Grey** (dark #282828): the Settings source list.
 - **Group White** (dark #2a2a2a): inset groups, inputs and the caught-up note.
 - **Control White / Control Down** (dark #4a4a4c / #5c5c5f): push buttons at rest and pressed.
 - **Hover** (black 5% / white 7%): hover fill for quiet buttons.
@@ -247,7 +247,7 @@ Neutral system greys, with the user's own accent as the one colour.
 **Character:** One face at Mac control sizes. Hierarchy comes from weight and grey, not from size jumps.
 
 ### Hierarchy
-- **Headline** (700, 20px, -0.015em): Preferences pane titles.
+- **Headline** (700, 20px, -0.015em): Settings pane titles.
 - **Title** (600, 15px): the bold first line of an empty state.
 - **Wordmark** (700, 13px, -0.005em): "Friendship Reminder" in the dropdown header. In the sidebar it is 11px, 600, in Label 2.
 - **Body** (400, 13px, 1.38): base text, sidebar rows and footer buttons. Pane intros stop at 60ch.
@@ -263,14 +263,14 @@ Neutral system greys, with the user's own accent as the one colour.
 
 ## Layout
 
-A 4px base: 4, 8, 12, 16, 24 and 32px. The dropdown fills its window edge to edge, so the native window's corners and shadow are the only frame. Its header is 12px 16px 8px, its body 4px 12px 12px, with 16px between sections, and a footer of quiet text buttons above a strong hairline. "Reach out now" sits in a white group. "Coming up" is a plain list on the window grey.
+A 4px base: 4, 8, 12, 16, 24 and 32px. The dropdown fills its window edge to edge, so the native window's corners and shadow are the only frame. Its header is 12px 16px 8px, its body 4px 12px 12px, with 16px between sections, and a footer of quiet text buttons above a strong hairline. "Reach out now" sits in a white group. "Coming up" is a plain list on the window grey, at most five rows, then a quiet "All 12 people…". The window's height fits the list, from 220 to 520pt; past that the list scrolls. Row meta lines stay on one line (ellipsis, full text in the title).
 
-Preferences is a two-column grid: a 168px source-list sidebar and a pane padded 24px (32px at the bottom). Pane headers sit 24px above the content. Groups are 24px apart; setting groups are 32px apart. Form cards are padded 16px.
+Settings is a two-column grid: a 168px source-list sidebar and a pane padded 24px (32px at the bottom). Pane headers sit 24px above the content. Groups are 24px apart; setting groups are 32px apart. Form cards are padded 16px.
 
 Every list row is at least 48px tall, padded 8px 12px, with a 12px gap and a 28px disc. Rows are split by 0.5px hairlines. Sidebar rows are 28px tall with 1px between them.
 
 ### Named Rules
-**The One Row Rule.** Every list row in the dropdown and in Preferences uses the same 48px row, 28px disc and 12px gap.
+**The One Row Rule.** Every list row in the dropdown and in Settings uses the same 48px row, 28px disc and 12px gap.
 
 ## Elevation & Depth
 
@@ -299,7 +299,7 @@ Standard macOS push buttons.
 - **Quiet:** no fill, Label 2 text. Hover: Hover fill and Label text. Pressed: Control Down. Used in the footer (Label, 400) and for cancel and edit.
 - **Danger:** red fill, white text, with Raise. Pressed: brightness 0.86. Only for deleting.
 - **Save** (Days to aim for): the day setting reschedules everyone, so it's a draft until Save. Under the group: a Label 2 status on the left ("Not saved yet." / "Saved."), a quiet Discard while there are changes, and a primary Save, off until something changed. On iPhone the buttons share the row and the status sits above them.
-- **Day buttons** (Custom day): seven 26px circles, M to S, Control White with Raise; a picked day fills with the accent and white text.
+- **Day buttons** (Custom days): seven 26px circles, M to S, Control White with Raise; a picked day fills with the accent and white text.
 
 ### Done's question
 Done first asks "When were you in touch with …?" in a sheet over the window: the Window grey box (10px corners, a soft drop shadow, a dim backdrop), the answers as a grouped list (title, then the date in Label 2), and a quiet Cancel. The answers are the day suggested (once it has come), Today, and Another day…, which opens a date field and a primary Done.
@@ -324,7 +324,7 @@ Done first asks "When were you in touch with …?" in a sheet over the window: t
 - **Error:** 12px red text 4px below.
 
 ### Navigation
-The Preferences source list: Sidebar Grey, a strong hairline on its right edge. Rows are 28px, 13px Label, with no hover fill (like System Settings). Selected: accent fill, white text, 500.
+The Settings source list (People, Blocked dates, General): Sidebar Grey, a strong hairline on its right edge. Rows are 28px, 13px Label, with no hover fill (like System Settings). Selected: accent fill, white text, 500; while another window is in front, a grey fill and Label text, as System Settings does.
 
 ### Person Row
 A 48px row: grey disc, name in Body Strong with an ellipsis, a 12px meta line in Label 2 (orange when overdue), and a Done button.
@@ -350,7 +350,7 @@ The same tokens and components, at iOS sizes (`:root.phone-app` in `src/styles.c
 - **iOS controls:** on/off settings are switches (white knob, accent track when on); a pick-one list shows an accent tick on the right of the chosen row; selecting people uses round circles that fill with the accent. The People header's Add is plain accent text at the top right, as in iOS.
 - **People rows:** the name with Done and Edit beside it, and the detail line underneath at full width.
 - **Done's question:** an iOS action sheet at the bottom: the question in small grey type on top of one rounded group of answers in accent text, and a separate bold Cancel under it.
-- **Day buttons:** 38px circles spread across the row under Custom day's text.
+- **Day buttons:** 38px circles spread across the row under Custom days' text.
 - **Tab bar:** four tabs at the bottom (Today, People, Blocked, Settings), 26px line symbols, the selected one in the accent, over a translucent blurred bar. Today carries an accent badge with the number due.
 
 ## Do's and Don'ts
