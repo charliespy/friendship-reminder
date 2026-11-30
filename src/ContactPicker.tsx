@@ -318,9 +318,11 @@ export function ContactPicker({
             placeholder="Search contacts"
             aria-label="Search contacts"
           />
-          <p className="hint picker-rule">
-            Everyone you add counts as in touch today, so their first reminder comes one round from now.
-          </p>
+          {free > 0 && (
+            <p className="hint picker-rule">
+              Everyone you add counts as in touch today, so their first reminder comes one round from now.
+            </p>
+          )}
         </div>
       )}
       {contacts.length === 0 ? (

@@ -181,8 +181,8 @@ function PersonRow({
 /** How long a person opened from their contact card stays highlighted. */
 const HIGHLIGHT_MS = 2500;
 
-/** `shown`: a person to bring into view, opened from their contact card. */
 /**
+ * `shown`: a person to bring into view, opened from their contact card.
  * `focusAdd`: changes when another screen sends the user here to add someone (Today's "Add people"):
  * focus goes to Add person, or with adding open already, to where the form or picker starts.
  */

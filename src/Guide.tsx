@@ -27,7 +27,11 @@ type Step = "signIn" | "waitForList" | "import" | "ready";
  * Which of the two pages a step is on, for the dots at the top. "You're set" isn't counted: it
  * follows only when people were added, which isn't known until then.
  */
-const PAGE: Record<Exclude<Step, "ready">, number> = { signIn: 1, waitForList: 2, import: 2 };
+const PAGE: Record<Exclude<Step, "ready">, number> = {
+  signIn: 1,
+  waitForList: 2,
+  import: 2,
+};
 
 /** How many people the last page lists, soonest reminder first. */
 const FIRST_FEW = 3;
@@ -104,13 +108,7 @@ export function WithGuide({
         ) : step === "import" ? (
           <ImportStep phone={phone} dots={withSignIn} onSkip={() => done("import")} />
         ) : (
-          <ReadyStep
-            view={view}
-            phone={phone}
-            notify={notify}
-            busy={finish.busy}
-            onDone={() => done("ready")}
-          />
+          <ReadyStep view={view} phone={phone} notify={notify} busy={finish.busy} onDone={() => done("ready")} />
         )}
         {finish.error && failedOn === step && (
           <p className="error guide-error" role="alert">
@@ -290,8 +288,10 @@ function ReadyStep({
   const [asking, setAsking] = useState(false);
   const reading = notify?.access === null;
   const ask = asking || (phone && !!notify && offersToAsk(view, notify.access ?? "notAsked"));
-  const first = view.people.slice(0, FIRST_FEW);
-  const more = view.people.length - first.length;
+  // Reminders still to come: anyone due already (synced down meanwhile) isn't a first reminder.
+  const upcoming = view.people.filter((p) => !p.due);
+  const first = upcoming.slice(0, FIRST_FEW);
+  const more = upcoming.length - first.length;
   const later = async () => {
     if (await onDone()) notify?.clearError();
   };
@@ -308,20 +308,20 @@ function ReadyStep({
       <h1 id="guide-title" tabIndex={-1}>
         You're set
       </h1>
-      <p className="guide-lead">
-        Friendship Reminder nudges you when it's time to reach out. Here's who comes first.
-      </p>
-      <section className="guide-first" aria-labelledby="guide-first-label">
-        <h2 className="section-label" id="guide-first-label">
-          First reminders
-        </h2>
-        <ul className="list card">
-          {first.map((p) => (
-            <UpcomingRow key={p.id} person={p} today={view.today} />
-          ))}
-        </ul>
-        {more > 0 && <p className="hint">And {more === 1 ? "1 more" : `${more} more`}.</p>}
-      </section>
+      <p className="guide-lead">Friendship Reminder nudges you when it's time to reach out. Here's who comes first.</p>
+      {first.length > 0 && (
+        <section className="guide-first" aria-labelledby="guide-first-label">
+          <h2 className="section-label" id="guide-first-label">
+            First reminders
+          </h2>
+          <ul className="list card">
+            {first.map((p) => (
+              <UpcomingRow key={p.id} person={p} today={view.today} />
+            ))}
+          </ul>
+          {more > 0 && <p className="hint">And {more === 1 ? "1 more" : `${more} more`}.</p>}
+        </section>
+      )}
       <div className="guide-actions">
         {ask ? (
           <>
@@ -331,27 +331,19 @@ function ReadyStep({
                 {notify.error}
               </p>
             )}
-            <button
-              type="button"
-              className="btn btn-primary guide-button"
-              disabled={off}
-              onClick={turnOn}
-            >
+            <button type="button" className="btn btn-primary guide-button" disabled={off} onClick={turnOn}>
               Turn on reminders
             </button>
-            <button
-              type="button"
-              className="btn btn-quiet guide-button"
-              disabled={off}
-              onClick={later}
-            >
+            <button type="button" className="btn btn-quiet guide-button" disabled={off} onClick={later}>
               Not now
             </button>
           </>
         ) : (
           <>
             {!phone && (
-              <p className="hint guide-note">Friendship Reminder lives in the menu bar: click its icon to see who's due.</p>
+              <p className="hint guide-note">
+                Friendship Reminder lives in the menu bar: click its icon to see who's due.
+              </p>
             )}
             <button type="button" className="btn btn-primary guide-button" disabled={busy} onClick={onDone}>
               Done
