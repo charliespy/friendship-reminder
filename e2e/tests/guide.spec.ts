@@ -391,7 +391,6 @@ test("at the Preferences window's first size, each guide page shows its buttons 
   // Preferences opens at 720×520 (src-tauri/src/desktop.rs), and a first launch shows the guide there.
   await page.setViewportSize({ width: 720, height: 520 });
   await seedNewUser(request);
-  await setContactsAccess(request, "allowed");
   await openPreferences(page);
   const inView = async (name: string | RegExp) =>
     await expect(page.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
@@ -401,8 +400,13 @@ test("at the Preferences window's first size, each guide page shows its buttons 
   await inView("Not now");
   await page.getByRole("button", { name: "Not now" }).click();
 
-  // Contacts shared already: the list shows at once, and it gives up height, not the buttons.
+  // What the app does with Contacts, before macOS asks.
   await expect(page.getByRole("heading", { name: "Who do you want to keep up with?" })).toBeVisible();
+  await inView("Skip");
+  await inView("Continue");
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  // The list of contacts gives up height, not the buttons.
   await expect(page.getByRole("checkbox", { name: "Ana Torres" })).toBeVisible();
   await inView("Skip");
   await inView(/^Add/);
@@ -413,4 +417,8 @@ test("at the Preferences window's first size, each guide page shows its buttons 
   // The list still scrolls to everyone in it.
   await page.getByRole("checkbox").last().scrollIntoViewIfNeeded();
   await inView("Add 1 person");
+  await page.getByRole("button", { name: "Add 1 person" }).click();
+
+  await expect(page.getByRole("heading", { name: "You're set" })).toBeVisible();
+  await inView("Done");
 });
