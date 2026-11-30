@@ -6,7 +6,7 @@
 
 /** Whether a command's reply is the app's view (as every data command answers). */
 function isView(body: unknown): boolean {
-  return !!body && typeof body === "object" && "today" in body && "people" in body && "guide" in body;
+  return !!body && typeof body === "object" && "today" in body && "people" in body && "guideLeft" in body;
 }
 
 type Handler = (event: { event: string; id: number; payload: unknown }) => void;

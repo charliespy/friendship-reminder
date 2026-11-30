@@ -371,7 +371,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // to miss.
     let new_here = handle
         .try_state::<crate::State>()
-        .is_some_and(|s| crate::lock(&s).data().guide.has_setup_left());
+        .is_some_and(|s| !crate::lock(&s).data().guide.is_done());
     if new_here {
         let _ = show_preferences(&handle);
     }

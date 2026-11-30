@@ -27,8 +27,6 @@ pub struct View {
     pub settings: Settings,
     /// When the data file couldn't be read at launch: where it was moved, so the UI can say so.
     pub unreadable_file: Option<String>,
-    /// The first-run guide's steps that are behind you, on this device.
-    pub guide: Guide,
     /// The guide's steps still ahead, in the order they come; empty once the guide is over (the app
     /// shows itself then).
     pub guide_left: Vec<GuideStep>,
@@ -260,10 +258,13 @@ pub struct App {
 impl App {
     /// Loads the data from `store` (see [`Store::load`] for what happens to a file it can't read).
     pub fn open(store: Store) -> io::Result<App> {
-        let (data, unreadable_file) = match store.load()? {
+        let (mut data, unreadable_file) = match store.load()? {
             Loaded::MovedAside(d, aside) => (d, Some(aside)),
             loaded => (loaded.into_data(), None),
         };
+        // "You're set" sums up what was just added: still open when the app quit, it's behind you
+        // now, or it would stand in the way of the app weeks later. Saved with the next change.
+        data.guide.ready |= data.guide.import;
         Ok(App {
             store,
             data,
@@ -307,7 +308,6 @@ impl App {
             people,
             blocked: self.data.blocked.clone(),
             settings: self.data.settings.clone(),
-            guide: self.data.guide,
             guide_left: guide_left(&self.data.guide),
             unreadable_file: self.unreadable_file.as_ref().map(|p| {
                 // Shown in the app, where it may end up in a screenshot for a bug report.

@@ -14,11 +14,12 @@ word for word, so it is short and in plain words, under **New**, **Fixed**, **Ch
 - The welcome for new users says how Friendship Reminder works in three short lines before offering
   to sign in, and shows which of its steps you're on.
 - Before Contacts asks for access, the welcome's people step says plainly what Friendship Reminder
-  reads (only names) and what it adds (a link on each person's card).
+  reads (names, and web addresses to spot people already in your list) and what it adds (a link on
+  each person's card).
 - After you add people, a last step shows who your first reminders are for. On iPhone, it's where you
   can turn reminders on, and iOS asks about notifications then.
-- With nobody in your list yet, People and Today offer buttons to add someone from Contacts or by
-  name.
+- With nobody in your list yet, People offers buttons to add someone from Contacts or by name, and
+  Today points you there.
 
 ### Fixed
 

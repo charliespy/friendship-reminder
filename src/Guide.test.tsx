@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Account, Person, View } from "./api";
+import type { Account, GuideStep, Person, View } from "./api";
 
 const finishGuide = vi.fn<(step: string) => Promise<View>>();
 let account: Account = { status: "signedOut", warning: null };
@@ -17,14 +17,16 @@ vi.mock("./api", async (orig) => ({
 
 const { WithGuide, guideStep } = await import("./Guide");
 
-function view(guide: View["guide"], people: Person[] = []): View {
+/** Which steps are behind you, as the core keeps them. */
+type Steps = Record<GuideStep, boolean>;
+
+function view(guide: Steps, people: Person[] = []): View {
   return {
     today: "2026-11-18",
     people,
     blocked: [],
     settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
     unreadableFile: null,
-    guide,
     guideLeft: (["signIn", "import", "ready"] as const).filter((step) => !guide[step]),
   };
 }
@@ -214,6 +216,36 @@ describe("WithGuide", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
     expect(await screen.findByText(/disk full/)).toBeTruthy();
     expect(clearError).not.toHaveBeenCalled();
+  });
+
+  it("leaves an error on the page it came from, not the next one", async () => {
+    finishGuide.mockRejectedValue({ kind: "storage", message: "Couldn't save your changes: disk full" });
+    const { rerender } = render(
+      <WithGuide view={view({ signIn: true, import: false, ready: false })} landing="app">
+        the app
+      </WithGuide>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("disk full");
+    // People added from the picker move the guide on by themselves.
+    rerender(
+      <WithGuide view={view({ signIn: true, import: true, ready: false }, [someone])} landing="app">
+        the app
+      </WithGuide>,
+    );
+    expect(await screen.findByRole("heading", { name: "You're set" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("counts no pages for someone signed in before the guide began, who skips the welcome", async () => {
+    account = signedIn(1000);
+    render(
+      <WithGuide view={view({ signIn: false, import: false, ready: false })} landing="app">
+        the app
+      </WithGuide>,
+    );
+    expect(await screen.findByRole("heading", { name: "Who do you want to keep up with?" })).toBeTruthy();
+    expect(screen.queryByText(/^Step \d of/)).toBeNull();
   });
 
   it("counts no pages when there's no account server, as Contacts is the only one then", async () => {

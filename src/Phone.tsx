@@ -85,10 +85,13 @@ export function Phone() {
   };
 
   // Today's empty-state button: to People, where Add person takes focus (Today, with the button,
-  // is hidden then, and focus would be lost).
+  // is hidden then, and focus would be lost), or, with adding open there already, its first field.
   const addPeople = () => {
     flushSync(() => open("people"));
-    document.getElementById("add-person")?.focus();
+    const people = document.getElementById("pane-people");
+    (
+      document.getElementById("add-person") ?? people?.querySelector<HTMLElement>("input, select, button")
+    )?.focus();
   };
 
   const app = (

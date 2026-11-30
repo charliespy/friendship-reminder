@@ -21,8 +21,8 @@ import { useAction } from "./useView";
 /** What the app does with Contacts, as the guide says before Apple asks. */
 const CONTACTS_PROMISES: GuideRow[] = [
   {
-    title: "Reads only names",
-    text: "Not phone numbers, emails, or anything else on the card.",
+    title: "Reads only what it needs",
+    text: "Names, and the web addresses on a card to spot people already in your list. Never phone numbers or emails.",
     symbol: (
       <>
         <circle cx="12" cy="8" r="3.5" />

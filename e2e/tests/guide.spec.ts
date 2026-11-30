@@ -10,7 +10,7 @@ test("a new user signs in or not, then picks people from Contacts", async ({ pag
 
   await expect(page.getByRole("heading", { name: "Who do you want to keep up with?" })).toBeVisible();
   // The app says why it wants Contacts before the system asks.
-  await expect(page.getByText("Reads only names")).toBeVisible();
+  await expect(page.getByText("Reads only what it needs")).toBeVisible();
   await expect(page.getByLabel("Search contacts")).toHaveCount(0);
   await page.getByRole("button", { name: "Continue" }).click();
   const add = page.getByRole("button", { name: /^Add/ });

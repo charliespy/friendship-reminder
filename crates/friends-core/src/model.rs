@@ -94,12 +94,6 @@ impl Guide {
         self.sign_in && self.import && self.ready
     }
 
-    /// Signing in or adding people is still ahead: what's worth opening the guide for at launch.
-    /// "You're set" alone isn't (it only sums up what was done).
-    pub fn has_setup_left(&self) -> bool {
-        !self.sign_in || !self.import
-    }
-
     /// A file from before the guide existed belongs to someone who has used the app already.
     pub(crate) fn finished() -> Self {
         Guide {

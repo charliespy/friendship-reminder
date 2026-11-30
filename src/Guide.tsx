@@ -69,24 +69,35 @@ export function WithGuide({
   const { account } = signIn;
   // "Not now", "Skip" and "Done": saved by the core, with an error shown if that fails.
   const finish = useAction();
-  const done = (step: GuideStep) => finish.run(() => api.finishGuide(step));
   const finished = view.guideLeft.length === 0;
   const step = finished || !account ? null : guideStep(view, account);
+  // The page an error came from: it shows there only, not on the page after.
+  const [failedOn, setFailedOn] = useState<Step | null>(null);
+  const done = async (which: GuideStep) => {
+    // Once at a time: a second tap while saving would send it twice.
+    if (finish.busy) return false;
+    const ok = await finish.run(() => api.finishGuide(which));
+    if (!ok) setFailedOn(step);
+    return ok;
+  };
+  // Whether this guide began with the welcome (signed out then): only then do the dots count it.
+  const [welcomed, setWelcomed] = useState(false);
+  if (step === "signIn" && !welcomed) setWelcomed(true);
   const focus = useFocusWhenGone(step, () => document.getElementById(step ? "guide-title" : landing));
   if (finished) return <>{children}</>;
   // The account answers at once; if it can't be read, the guide stays out of the way.
   if (!account) return signIn.loadError ? <>{children}</> : null;
   if (!step) return <>{children}</>;
-  // Without an account server the sign-in page never shows: Contacts is the only counted page then,
-  // so it gets no dots.
-  const withSignIn = account.status !== "unavailable";
+  // Without the welcome (no account server, or signed in already), Contacts is the only counted
+  // page: no dots then. Signed out, the welcome came first, maybe on an earlier launch.
+  const withSignIn = welcomed || account.status === "signedOut";
   return (
     <div className={phone ? "phone guide guide-phone" : "guide"} {...focus}>
       <div className="guide-body">
         {step === "signIn" ? (
           <SignInStep phone={phone} signIn={signIn} onSkip={() => done("signIn")} />
         ) : step === "waitForList" ? (
-          <WaitStep dots={withSignIn} onSkip={() => done("import")} />
+          <WaitStep dots={withSignIn} busy={finish.busy} onSkip={() => done("import")} />
         ) : step === "import" ? (
           <ImportStep phone={phone} dots={withSignIn} onSkip={() => done("import")} />
         ) : (
@@ -98,7 +109,7 @@ export function WithGuide({
             onDone={() => done("ready")}
           />
         )}
-        {finish.error && (
+        {finish.error && failedOn === step && (
           <p className="error guide-error" role="alert">
             {finish.error}
           </p>
@@ -215,7 +226,7 @@ function SignInStep({
   );
 }
 
-function WaitStep({ dots, onSkip }: { dots: boolean; onSkip: () => void }) {
+function WaitStep({ dots, busy, onSkip }: { dots: boolean; busy: boolean; onSkip: () => void }) {
   return (
     <section className="guide-step" aria-labelledby="guide-title">
       {dots && <Progress step="waitForList" />}
@@ -226,7 +237,7 @@ function WaitStep({ dots, onSkip }: { dots: boolean; onSkip: () => void }) {
         Friendship Reminder is bringing down the people you added on your other devices.
       </p>
       <div className="guide-actions">
-        <button className="btn btn-quiet guide-button" onClick={onSkip}>
+        <button className="btn btn-quiet guide-button" disabled={busy} onClick={onSkip}>
           Skip
         </button>
       </div>
