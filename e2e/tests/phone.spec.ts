@@ -28,7 +28,7 @@ test("a person added in People shows up in Today", async ({ page, request }) => 
   await form.getByRole("button", { name: "Add person" }).click();
   await expect(page.getByTestId("person-row")).toContainText("Ana Torres");
   await page.getByRole("tab", { name: /Today/ }).click();
-  await expect(page.getByTestId("due-person")).toContainText("Missed last time");
+  await expect(page.getByTestId("due-person")).toContainText("Missed Sat, Nov 14 · next Sat, Nov 21");
   // The tab bar stays on screen, over the page.
   await expect(page.getByRole("tab", { name: "Settings" })).toBeInViewport();
 });
@@ -84,8 +84,8 @@ test("iOS is asked about notifications only when reminders are turned on, not at
   await expect(page.getByRole("heading", { name: "Today" })).toBeFocused();
   // Settings still offers it.
   await page.getByRole("tab", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Allow notifications" }).click();
-  await expect(page.getByRole("button", { name: "Allow notifications" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Turn on notifications" }).click();
+  await expect(page.getByRole("button", { name: "Turn on notifications" })).toHaveCount(0);
 
   // Next launch: allowed, so no card.
   await page.reload();
@@ -105,5 +105,5 @@ test("iOS is asked about notifications only when reminders are turned on, not at
   await page.reload();
   await expect(card).toHaveCount(0);
   await page.getByRole("tab", { name: "Settings" }).click();
-  await expect(page.getByText("Notifications are off for Friendship Reminder.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Notifications are off for Friendship in the Settings app.")).toBeVisible();
 });

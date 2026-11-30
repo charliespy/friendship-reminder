@@ -234,7 +234,7 @@ test("the arrow keys move between the Preferences tabs, and Tab goes from the ta
   await openPreferences(page);
   const people = page.getByRole("tab", { name: "People, 1 due", exact: true });
   const blocked = page.getByRole("tab", { name: "Blocked dates" });
-  const settings = page.getByRole("tab", { name: "Settings" });
+  const settings = page.getByRole("tab", { name: "General" });
   await expect(people).toHaveAttribute("aria-selected", "true");
 
   await people.focus();

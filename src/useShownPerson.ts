@@ -1,20 +1,29 @@
-/** The person a link from a contact card opened the app on: the app shows them in People. */
+/**
+ * What a window was asked to show: the person a link from a contact card opened the app on (the app
+ * shows them in People), or on the Mac, People or its Add person from the dropdown.
+ */
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api";
+import { api, type ShowRequest } from "./api";
 
-/** A person to show, and when the link came (so the same person twice shows twice). */
+/**
+ * A person to show, and when the link came (so the same person twice shows twice). `id` is null when
+ * the card's link was to someone no longer in the list.
+ */
 export interface Shown {
-  id: number;
+  id: number | null;
   at: number;
 }
 
+/** What a link to someone no longer in the list says. */
+export const NOT_IN_LIST = "That person isn't in your list any more.";
+
 /**
- * `onShow` runs as a person comes in (to open the People tab, say).
+ * `onShow` runs as a request comes in (to open the People tab, say).
  *
  * Asks once when the window opens (the link may have started the app) and again whenever the app
- * says a link came in. The app hands each person to one window only.
+ * says a request came in. The app hands each request to one window only.
  */
-export function useShownPerson(onShow?: () => void): Shown | null {
+export function useShownPerson(onShow?: (request: ShowRequest) => void): Shown | null {
   const [shown, setShown] = useState<Shown | null>(null);
   // The latest callback, without asking again each time it changes.
   const callback = useRef(onShow);
@@ -25,10 +34,11 @@ export function useShownPerson(onShow?: () => void): Shown | null {
     let live = true;
     const take = () =>
       api.takeShownPerson().then(
-        (id) => {
-          if (!live || id == null) return;
-          setShown({ id, at: Date.now() });
-          callback.current?.();
+        (request) => {
+          if (!live || request == null) return;
+          if (request.show === "person") setShown({ id: request.id, at: Date.now() });
+          else if (request.show === "missingPerson") setShown({ id: null, at: Date.now() });
+          callback.current?.(request);
         },
         () => {},
       );

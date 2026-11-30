@@ -24,17 +24,41 @@ use tauri::{AppHandle, Emitter, Manager};
 
 const VIEW_CHANGED: &str = "view-changed";
 
-/// Sent to the windows when a link from a contact card opened the app on someone: take them with
-/// `take_shown_person`.
+/// Sent to the windows when a link from a contact card opened the app on someone, or the dropdown
+/// asked Settings for a pane: take it with `take_shown_person`.
 const SHOW_PERSON: &str = "show-person";
 
-/// The person a link from a contact card opened the app on, until a window shows them. Kept, not
-/// only sent, since the window may still be loading.
-struct ShownPerson(Mutex<Option<u64>>);
+/// What a window is asked to show.
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(tag = "show", rename_all = "camelCase")]
+pub enum Show {
+    /// The person a contact card's link opened the app on.
+    Person { id: u64 },
+    /// A contact card's link to someone who isn't in the list any more.
+    MissingPerson,
+    /// People (the dropdown's "All 12 people…").
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    People,
+    /// People's Add person (the empty dropdown's "Add people…").
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    AddPerson,
+}
+
+/// What a window is asked to show, until one takes it. Kept, not only sent, since the window may
+/// still be loading.
+struct ShownPerson(Mutex<Option<Show>>);
+
+/// Asks the windows to show `show`: the window that takes it first does.
+fn ask_to_show(app: &AppHandle, show: Show) {
+    *app.state::<ShownPerson>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(show);
+}
 
 /// The app was opened from a link: the line Friendship Reminder writes on a contact card. Shows the
-/// app (Preferences on the Mac), and the person, if they're still in the list. Other links (the
-/// iPhone's sign-in comes back on the same address) are left alone.
+/// app (Settings on the Mac), and the person, or a word that they're no longer in the list. Other
+/// links (the iPhone's sign-in comes back on the same address) are left alone.
 fn open_links(app: &AppHandle, urls: &[tauri::Url]) {
     let Some(state) = app.try_state::<State>() else {
         return;
@@ -51,22 +75,18 @@ fn open_links(app: &AppHandle, urls: &[tauri::Url]) {
         urls.iter()
             .find_map(|u| friends_core::contacts::person_in_link(data, u.as_str()))
     };
-    if let Some(id) = person {
-        *app.state::<ShownPerson>()
-            .0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(id);
-    }
+    ask_to_show(
+        app,
+        person.map_or(Show::MissingPerson, |id| Show::Person { id }),
+    );
     #[cfg(target_os = "macos")]
     let _ = desktop::show_preferences(app);
-    if let Some(id) = person {
-        let _ = app.emit(SHOW_PERSON, id);
-    }
+    let _ = app.emit(SHOW_PERSON, ());
 }
 
-/// The person a link opened the app on, once: the window that asks first shows them.
+/// What a window was asked to show (a link's person, say), once: the window that asks first shows it.
 #[tauri::command]
-fn take_shown_person(app: AppHandle) -> Option<u64> {
+fn take_shown_person(app: AppHandle) -> Option<Show> {
     app.state::<ShownPerson>()
         .0
         .lock()
@@ -91,7 +111,7 @@ async fn notification_access(app: AppHandle) -> Result<NotificationAccess, Strin
     #[cfg(target_os = "ios")]
     return tauri::async_runtime::spawn_blocking(move || mobile::notification_access(&app))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| plain("Couldn't check whether notifications are on. Try again.", e))?;
     #[cfg(not(target_os = "ios"))]
     {
         let _ = app;
@@ -106,7 +126,7 @@ async fn allow_notifications(app: AppHandle) -> Result<NotificationAccess, Strin
     #[cfg(target_os = "ios")]
     return tauri::async_runtime::spawn_blocking(move || mobile::allow_notifications(&app))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| plain("Couldn't turn on notifications. Try again.", e))?;
     #[cfg(not(target_os = "ios"))]
     {
         let _ = app;
@@ -115,6 +135,13 @@ async fn allow_notifications(app: AppHandle) -> Result<NotificationAccess, Strin
 }
 
 struct State(Mutex<App>);
+
+/// What the user sees when the system fails: `say`, a plain sentence with what to do next. The
+/// system's own words (`detail`) go to the log, where they help, not to the window.
+fn plain(say: &str, detail: impl std::fmt::Display) -> String {
+    eprintln!("friends: {say} ({detail})");
+    say.to_string()
+}
 
 /// Why the data couldn't be opened, on iPhone, where the app stays up to say so (every command
 /// answers with it, and the window shows it) instead of quitting without a word.
@@ -270,6 +297,7 @@ pub fn run() {
             desktop::set_launch_at_login,
             desktop::open_preferences,
             desktop::hide_dropdown,
+            desktop::fit_dropdown,
             desktop::quit,
             account::get_account,
             account::sign_in_with_apple,

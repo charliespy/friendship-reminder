@@ -13,6 +13,8 @@
   --control: #ffffff;
   --control-down: #e3e3e3;
   --hover: rgb(0 0 0 / 5%);
+  /* A selected sidebar row while the window isn't in front. */
+  --selected-inactive: rgb(0 0 0 / 10%);
   --backdrop: #d4d4d6;
 
   /* Labels and separators */
@@ -26,7 +28,8 @@
   --accent: #007aff;
   --on-accent: #ffffff;
   --accent-tint: rgb(0 122 255 / 12%);
-  --focus: rgb(0 122 255 / 45%);
+  /* At 60% the ring stays 3:1 against the window grey (#ececec). */
+  --focus: rgb(0 122 255 / 60%);
   --selection: rgb(0 122 255 / 22%);
 
   /* States */
@@ -89,6 +92,7 @@
     --control: #4a4a4c;
     --control-down: #5c5c5f;
     --hover: rgb(255 255 255 / 7%);
+    --selected-inactive: rgb(255 255 255 / 12%);
     --backdrop: #101010;
 
     --label: #e8e8ea;
@@ -128,8 +132,17 @@
   (color: color-mix(in srgb, red 50%, blue)) {
   :root {
     --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
-    --focus: color-mix(in srgb, var(--accent) 45%, transparent);
+    --focus: color-mix(in srgb, var(--accent) 60%, transparent);
     --selection: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  @supports (color: -apple-system-control-accent) and
+    (color: color-mix(in srgb, red 50%, blue)) {
+    :root {
+      --focus: color-mix(in srgb, var(--accent) 55%, transparent);
+    }
   }
 }
 
@@ -344,6 +357,26 @@ h3 {
   user-select: text;
 }
 
+/* A file's path: long and unbroken, so it may wrap anywhere. */
+.file-path {
+  overflow-wrap: anywhere;
+}
+
+/* A passing word over a pane (a contact card's link to someone no longer in the list). */
+.notice {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--group);
+  box-shadow: var(--group-edge);
+  color: var(--label);
+  font-size: var(--text-sm);
+}
+
+.notice:empty {
+  display: none;
+}
+
 /* macOS's inset grouped list: a white group on the window grey, edged by a hairline. */
 .card {
   border-radius: var(--radius-lg);
@@ -417,8 +450,10 @@ select.input {
   font-size: var(--text-sm);
 }
 
+/* As tall as its list (the window fits it, see Dropdown.tsx), scrolling past the window's most. */
 .dropdown-body {
-  flex: 1;
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: var(--space-1) var(--space-3) var(--space-3);
 }
@@ -464,6 +499,28 @@ select.input {
   font-size: var(--text-sm);
 }
 
+/* The dropdown's (and Today's) rows keep to one line; the full text is in the title. Today on
+   iPhone has the short form of a missed row, without weekdays, to fit beside Done. */
+.dropdown-body .person-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta-short,
+.phone .meta-long {
+  display: none;
+}
+
+.phone .meta-short {
+  display: inline;
+}
+
+/* A little more room for the missed row's two days, beside Done. */
+.dropdown-body .person-row .btn-done {
+  margin-left: calc(var(--space-1) * -1);
+}
+
 [data-overdue="true"] .person-meta {
   color: var(--orange);
 }
@@ -494,9 +551,17 @@ select.input {
   text-align: center;
 }
 
+/* "All 12 people…", under "Coming up" when it can't list everyone. */
+.show-all {
+  margin: var(--space-1) 0 0 calc(var(--space-3) + var(--disc) + var(--space-3) - var(--space-2));
+  color: var(--label-2);
+  font-weight: 400;
+}
+
 .dropdown-footer {
   display: flex;
   justify-content: space-between;
+  margin-top: auto;
   padding: var(--space-1) var(--space-2);
   border-top: 0.5px solid var(--separator-strong);
 }
@@ -554,6 +619,17 @@ select.input {
 .tab[aria-selected="true"] .tag {
   background: var(--on-accent);
   color: var(--accent);
+}
+
+/* While another window is in front, the selected row turns grey, as in System Settings. */
+.prefs.is-inactive .tab[aria-selected="true"] {
+  background: var(--selected-inactive);
+  color: var(--label);
+}
+
+.prefs.is-inactive .tab[aria-selected="true"] .tag {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .pane {
@@ -759,6 +835,12 @@ select.input {
   padding: var(--space-3) var(--space-4);
 }
 
+.account-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+}
+
 /* Apple's Sign in with Apple button: black on a light window, white on a dark one. */
 .btn-apple {
   background: #000000;
@@ -924,6 +1006,10 @@ button.done-option:disabled {
 .settings-actions {
   align-items: center;
   margin-top: var(--space-3);
+}
+
+.settings-actions.is-quiet {
+  margin-top: 0;
 }
 
 .settings-status {
@@ -1562,7 +1648,7 @@ html.in-browser body {
 
 html.in-browser #root {
   width: 360px;
-  height: 520px;
+  height: var(--dropdown-height, 520px);
   box-shadow: 0 8px 28px rgb(0 0 0 / 22%);
 }
 

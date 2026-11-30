@@ -21,7 +21,8 @@
 //!   the iPhone answers: `"allowed"` (at first, as on the Mac), `"notAsked"` (asking allows them) or
 //!   `"denied"`.
 //! - `POST /__test/open-card` with a made-up card's id (a JSON string) acts as if the app's link on
-//!   that card opened the app: the next window to ask shows that person. Answers their id, or null.
+//!   that card opened the app: the next window to ask shows that person (or says they're no longer in
+//!   the list). Answers their id, or null.
 //!
 //! It only listens on the loopback address and is never part of the app. So that a web page open in
 //! the browser can't drive it, it answers only requests addressed to `127.0.0.1:<port>` or
@@ -33,7 +34,9 @@ use std::path::PathBuf;
 
 use chrono::{Local, NaiveDate};
 use friends_core::api::App;
-use friends_core::contacts::{choices, just_chosen, link_url, person_in_link, Card, Chosen};
+use friends_core::contacts::{
+    choices, just_chosen, link_url, person_in_link, uid_in_link, Card, Chosen,
+};
 use friends_core::model::NewPerson;
 use friends_core::store::Store;
 use serde_json::{json, Value};
@@ -124,8 +127,9 @@ struct Dev {
     notifications: Notifications,
     /// The links the app wrote onto the made-up cards, by card.
     card_links: HashMap<String, Vec<String>>,
-    /// The person a link from a card opened the app on, until a window takes them.
-    shown_person: Option<u64>,
+    /// What a window is asked to show (a card's link's person, or a pane the dropdown asked
+    /// Settings for), as `take_shown_person` answers it, until a window takes it.
+    shown_person: Option<Value>,
 }
 
 /// Contacts' access, as the test sets it up.
@@ -266,8 +270,17 @@ impl Dev {
                 Ok(json!(self.notifications))
             }
             "take_shown_person" => Ok(json!(self.shown_person.take())),
+            // As the app does: the Settings window that opens next goes to People or Add person.
+            "open_preferences" => {
+                if let Some(show @ ("people" | "addPerson")) =
+                    args.get("show").and_then(Value::as_str)
+                {
+                    self.shown_person = Some(json!({ "show": show }));
+                }
+                Ok(Value::Null)
+            }
             // Window commands have nothing to do in a browser.
-            "open_preferences" | "hide_dropdown" | "quit" => Ok(Value::Null),
+            "hide_dropdown" | "fit_dropdown" | "quit" => Ok(Value::Null),
             _ => Err(json!(format!("unknown command: {cmd}"))),
         }
     }
@@ -434,10 +447,19 @@ fn main() {
             (Method::Post, "/__test/open-card") => match serde_json::from_str::<String>(&body) {
                 Ok(card) => {
                     let links = dev.card_links.get(&card).cloned().unwrap_or_default();
-                    dev.shown_person = links
+                    let person = links
                         .iter()
                         .find_map(|url| person_in_link(dev.app.data(), url));
-                    json_response(200, &json!(dev.shown_person))
+                    // As the app does: a card with the app's link to someone no longer in the list
+                    // says so; a card without the link changes nothing.
+                    dev.shown_person = match person {
+                        Some(id) => Some(json!({ "show": "person", "id": id })),
+                        None if links.iter().any(|u| uid_in_link(u).is_some()) => {
+                            Some(json!({ "show": "missingPerson" }))
+                        }
+                        None => None,
+                    };
+                    json_response(200, &json!(person))
                 }
                 Err(_) => json_response(400, &json!("send the card's id as a JSON string")),
             },

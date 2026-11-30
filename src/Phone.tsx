@@ -12,6 +12,7 @@ import { SettingsPane } from "./SettingsPane";
 import { NotifyCard } from "./NotifyCard";
 import { useNotificationAccess } from "./useNotificationAccess";
 import { useShownPerson } from "./useShownPerson";
+import { GoneNotice } from "./components/GoneNotice";
 import { useView } from "./useView";
 
 type Tab = "today" | "people" | "blocked" | "settings";
@@ -134,7 +135,10 @@ export function Phone() {
                   />
                 </section>
               ) : t.id === "people" ? (
-                <PeoplePane view={view} shown={shown} focusAdd={focusAdd} />
+                <>
+                  <GoneNotice shown={shown} />
+                  <PeoplePane view={view} shown={shown} focusAdd={focusAdd} />
+                </>
               ) : t.id === "blocked" ? (
                 <BlockedPane view={view} />
               ) : (

@@ -118,8 +118,17 @@ export type Account =
 /** Sent to every window after any change, with the new view. */
 export const VIEW_CHANGED = "view-changed";
 
-/** Sent to the windows when a link from a contact card opened the app on someone. */
+/** Sent to the windows when a link from a contact card opened the app on someone, or the dropdown asked for a pane. */
 export const SHOW_PERSON = "show-person";
+
+/** Where the Settings window was asked to open (Mac), on People. */
+export type ShowPane = "people" | "addPerson";
+
+/**
+ * What a window was asked to show: the person a contact card's link opened the app on, a card whose
+ * person isn't in the list any more, or (from the dropdown) People or its Add person.
+ */
+export type ShowRequest = { show: "person"; id: number } | { show: "missingPerson" } | { show: ShowPane };
 
 /** Sent to every window when the account changes, with the new account. */
 export const ACCOUNT_CHANGED = "account-changed";
@@ -163,8 +172,11 @@ export const api = {
   allowNotifications: () => invoke<NotificationAccess>("allow_notifications"),
   getLaunchAtLogin: () => invoke<boolean>("get_launch_at_login"),
   setLaunchAtLogin: (on: boolean) => invoke<boolean>("set_launch_at_login", { on }),
-  openPreferences: () => invoke<void>("open_preferences"),
+  /** Opens the Settings window (on the Mac), at People or its Add person when `show` says so. */
+  openPreferences: (show?: ShowPane) => invoke<void>("open_preferences", show ? { show } : {}),
   hideDropdown: () => invoke<void>("hide_dropdown"),
+  /** Sets the dropdown's window height, in points, to fit its list. */
+  fitDropdown: (height: number) => invoke<void>("fit_dropdown", { height }),
   quit: () => invoke<void>("quit"),
   onViewChanged: (f: (v: View) => void): Promise<UnlistenFn> => listen<View>(VIEW_CHANGED, (e) => f(e.payload)),
   getAccount: () => invoke<Account>("get_account"),
@@ -176,8 +188,8 @@ export const api = {
   /** Stops sign-in `attempt`, even one that hasn't started waiting for the browser yet. */
   cancelSignIn: (attempt: string) => invoke<Account>("cancel_sign_in", { attempt }),
   signOut: () => invoke<Account>("sign_out"),
-  /** The person a link from a contact card opened the app on, once (null when none is waiting). */
-  takeShownPerson: () => invoke<number | null>("take_shown_person"),
+  /** What this window was asked to show (a link from a contact card, say), once (null when nothing is waiting). */
+  takeShownPerson: () => invoke<ShowRequest | null>("take_shown_person"),
   onShowPerson: (f: () => void): Promise<UnlistenFn> => listen(SHOW_PERSON, () => f()),
   onAccountChanged: (f: (a: Account) => void): Promise<UnlistenFn> =>
     listen<Account>(ACCOUNT_CHANGED, (e) => f(e.payload)),

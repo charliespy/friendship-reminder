@@ -1,4 +1,4 @@
-/** Preferences › Settings › Account: Sign in with Apple, and who is signed in. */
+/** Settings › General › Account (the Settings tab on iPhone): Sign in with Apple, and who is signed in. */
 import { useEffect, useRef, useState } from "react";
 import { type SyncStatus } from "./api";
 import { timeAgo } from "./format";
@@ -29,12 +29,24 @@ export function AccountSection({ phone = false }: { phone?: boolean }) {
   const signIn = useAccount();
   const { account, loadError, cancelError, attempt, busy, error, signOut } = signIn;
   const now = useNow();
+  // Sign out asks first, in the row, and says what happens to the list.
+  const [confirming, setConfirming] = useState(false);
+  const signedIn = account?.status === "signedIn";
+  if (confirming && (!signedIn || attempt)) setConfirming(false);
   // Each button gives way to another in the same row: Sign in with Apple to Cancel while it waits,
   // Cancel (or a failed sign-in) back to Sign in with Apple, a sign-in to Sign out, and Sign out to
   // Sign in with Apple. Focus goes to the button that took the pressed one's place, not to the page.
   // While signing out every button is off, so "busy" counts as a row of its own: focus moves on once
-  // the new row's button can take it.
-  const row = attempt ? "waiting" : busy ? "busy" : account?.status === "signedIn" ? "signedIn" : "signedOut";
+  // the new row's button can take it. Sign out gives way to its question (focus on Cancel there).
+  const row = attempt
+    ? "waiting"
+    : busy
+      ? "busy"
+      : signedIn
+        ? confirming
+          ? "confirm"
+          : "signedIn"
+        : "signedOut";
   const buttons = useRef<HTMLDivElement>(null);
   const swap = useFocusWhenGone(row, () => buttons.current?.querySelector<HTMLElement>("button:not(:disabled)"), {
     inPlace: true,
@@ -49,6 +61,27 @@ export function AccountSection({ phone = false }: { phone?: boolean }) {
             <span className="choice-text">{waitingText(phone)}</span>
             <CancelSignInButton signIn={signIn} />
           </div>
+        ) : account?.status === "signedIn" && confirming ? (
+          <div className="account-row account-confirm">
+            <span className="choice-text">
+              Sign out? Your list stays on this {phone ? "iPhone" : "Mac"} but stops syncing.
+            </span>
+            <span className="account-actions">
+              <button className="btn btn-outline" disabled={busy} onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
+              <button
+                className={phone ? "btn btn-danger" : "btn btn-outline"}
+                disabled={busy}
+                onClick={async () => {
+                  await signOut();
+                  setConfirming(false);
+                }}
+              >
+                Sign out
+              </button>
+            </span>
+          </div>
         ) : account?.status === "signedIn" ? (
           <div className="account-row">
             <span>
@@ -60,7 +93,7 @@ export function AccountSection({ phone = false }: { phone?: boolean }) {
                 </>
               )}
             </span>
-            <button className="btn btn-outline" disabled={busy} onClick={signOut}>
+            <button className="btn btn-outline" disabled={busy} onClick={() => setConfirming(true)}>
               Sign out
             </button>
           </div>
@@ -74,7 +107,8 @@ export function AccountSection({ phone = false }: { phone?: boolean }) {
         )}
       </div>
       {account?.status === "signedIn" && !attempt && (
-        <p className={account.sync?.error ? "error" : "hint"} data-testid="sync-status">
+        // A failed sync tries again by itself: a quiet line, not an error.
+        <p className="hint" data-testid="sync-status">
           {syncLine(account.sync, now)}
         </p>
       )}
