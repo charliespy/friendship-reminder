@@ -376,8 +376,10 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let _ = show_preferences(&handle);
     }
 
-    // Ask once for permission to notify; macOS remembers the answer.
-    let _ = handle.notification().request_permission();
+    // No question about notifications at launch. (The notification plugin's request on the Mac
+    // never showed one anyway: it answers "granted" without asking, and its notifications go
+    // through macOS's older notification centre, which needs no permission asked for. The user
+    // turns them off in System Settings › Notifications, which the app can't read.)
 
     std::thread::spawn(move || loop {
         tick(&handle);
