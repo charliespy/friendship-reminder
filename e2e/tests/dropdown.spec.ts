@@ -39,17 +39,17 @@ test("Done moves a person from now to later", async ({ page, request }) => {
   await expect(upcoming.first()).toContainText("Mon, Dec 14");
 });
 
-test("an empty list leads to Settings, at Add person", async ({ page, request }) => {
+test("an empty list leads to Settings, at Add from Contacts", async ({ page, request }) => {
   await seed(request);
   await page.goto("/");
   await expect(page.getByText("Nobody here yet")).toBeVisible();
   await expect(page.getByRole("button", { name: "Settings…" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Quit Friendship Reminder" })).toBeVisible();
   await page.getByRole("button", { name: "Add people…" }).click();
-  // The Settings window that opens goes to People, with Add person focused.
+  // The Settings window that opens goes to People, where the empty list's first way to add is focused.
   await page.goto("/preferences.html");
   await expect(page.getByRole("tab", { name: "People" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Add person" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Add from Contacts…" })).toBeFocused();
 });
 
 test("Coming up offers the whole list when it can't show everyone", async ({ page, request }) => {
