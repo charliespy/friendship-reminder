@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { NotificationAccess, Person, View } from "./api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, type NotificationAccess, type Person, type View } from "./api";
 import { NotifyCard } from "./NotifyCard";
 import type { NotificationAccessState } from "./useNotificationAccess";
 
-function view(people: Person[], notifications = true): View {
+function view(people: Person[], notifications = true, notificationsDeclined = false): View {
   return {
     today: "2026-11-18",
     people,
@@ -12,6 +12,8 @@ function view(people: Person[], notifications = true): View {
     settings: { dayToggle: "weekendsOnly", customDays: ["sat", "sun"], notifications },
     unreadableFile: null,
     guideLeft: [],
+    notificationsDeclined,
+    checkUpdates: true,
   };
 }
 
@@ -26,7 +28,11 @@ function renderCard(v: View, n: NotificationAccessState) {
   return render(<NotifyCard view={v} notify={n} afterClose={() => null} />);
 }
 
-const title = () => screen.queryByRole("heading", { name: "Get reminded on the day" });
+const title = () => screen.queryByRole("heading", { name: "Get a notification on the day" });
+
+beforeEach(() => {
+  vi.spyOn(api, "notifyLater").mockResolvedValue(view([]));
+});
 
 afterEach(() => {
   cleanup();
@@ -34,7 +40,7 @@ afterEach(() => {
 });
 
 describe("NotifyCard", () => {
-  it("shows when iOS hasn't been asked, reminders are on, and the list has people", () => {
+  it("shows when iOS hasn't been asked, notifications are on, and the list has people", () => {
     renderCard(view([someone]), notify());
     expect(title()).toBeTruthy();
   });
@@ -44,16 +50,16 @@ describe("NotifyCard", () => {
     ["access is denied", view([someone]), notify({ access: "denied" })],
     ["access couldn't be read", view([someone]), notify({ access: "unknown" })],
     ["access isn't read yet", view([someone]), notify({ access: null })],
-    ["reminders are off in Settings", view([someone], false), notify()],
+    ["notifications are off in Settings", view([someone], false), notify()],
     ["the list is empty", view([]), notify()],
   ])("stays hidden when %s", (_, v, n) => {
     renderCard(v, n);
     expect(title()).toBeNull();
   });
 
-  it("asks iOS on Turn on reminders", () => {
+  it("asks iOS on Turn on notifications", () => {
     renderCard(view([someone]), notify());
-    fireEvent.click(screen.getByRole("button", { name: "Turn on reminders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on notifications" }));
     expect(allow).toHaveBeenCalledTimes(1);
   });
 
@@ -71,6 +77,16 @@ describe("NotifyCard", () => {
     unmount();
     renderCard(view([someone]), notify());
     expect(title()).toBeTruthy();
+  });
+
+  it("has the core count each Not now, and stays away for good once the core says so", () => {
+    const later = vi.spyOn(api, "notifyLater").mockResolvedValue(view([someone]));
+    renderCard(view([someone]), notify());
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(later).toHaveBeenCalledTimes(1);
+    cleanup();
+    renderCard(view([someone], true, true), notify());
+    expect(title()).toBeNull();
   });
 
   it("hands focus to what's next when Not now takes it away", () => {
@@ -93,7 +109,7 @@ describe("NotifyCard", () => {
 
   it("turns its buttons off while iOS is asking", () => {
     renderCard(view([someone]), notify({ busy: true }));
-    for (const name of ["Not now", "Turn on reminders"]) {
+    for (const name of ["Not now", "Turn on notifications"]) {
       expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
     }
   });

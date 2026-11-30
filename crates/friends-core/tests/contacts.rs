@@ -91,7 +91,7 @@ fn adding_several_people_schedules_each_from_the_day_given() {
 fn adding_nobody_is_refused() {
     let mut data = Data::default();
     let err = data.add_people(&[], today(), today()).unwrap_err();
-    assert_eq!(err.0, "Pick at least one person.");
+    assert_eq!(err.message, "Pick at least one person.");
 }
 
 #[test]
@@ -506,7 +506,7 @@ fn a_frequency_the_app_doesnt_offer_adds_nobody() {
             today(),
         )
         .unwrap_err();
-    assert_eq!(err.0, "Pick how often to be in touch.");
+    assert_eq!(err.message, "Pick how often to be in touch.");
     assert!(data.people.is_empty());
 }
 
@@ -599,4 +599,49 @@ fn who_was_just_chosen_depends_on_how_the_list_was_reached() {
         Chosen::when_listing(false, false, Some(&ids(&["c1"])), &now),
         Chosen::Nobody
     );
+}
+
+#[test]
+fn the_notifications_card_s_not_now_is_counted_on_this_device_and_kept() {
+    let (mut app, path) = app("notify-later");
+    let declined = |v: &friends_core::api::View| {
+        serde_json::to_value(v).unwrap()["notificationsDeclined"].clone()
+    };
+    let view = app.call("get_view", json!({}), today()).unwrap();
+    assert_eq!(declined(&view), false);
+    // The first "Not now" hides the offer only until the app opens again.
+    let view = app.call("notify_later", json!({}), today()).unwrap();
+    assert_eq!(declined(&view), false);
+    let view = app.call("notify_later", json!({}), today()).unwrap();
+    assert_eq!(declined(&view), true);
+    // Kept in the saved file, so the offer stays away after the app restarts.
+    let app = App::open(Store::new(&path)).unwrap();
+    assert_eq!(declined(&app.view(today())), true);
+}
+
+#[test]
+fn what_a_card_s_link_shows() {
+    use friends_core::contacts::{link_shows, link_url, Show};
+    let mut data = Data::default();
+    data.add_person("Ada", 30, today(), today()).unwrap();
+    let ada = data.people[0].clone();
+    let hers = link_url(&ada.uid);
+    let gone = link_url("00000000-0000-0000-0000-000000000000");
+    assert_eq!(
+        link_shows(&data, &[hers.as_str()]),
+        Some(Show::Person { id: ada.id })
+    );
+    // Someone not in the list on this device (removed, or not synced down yet).
+    assert_eq!(
+        link_shows(&data, &[gone.as_str()]),
+        Some(Show::MissingPerson)
+    );
+    // Sent to the windows as the UI reads it.
+    assert_eq!(
+        serde_json::to_value(Show::Person { id: 3 }).unwrap(),
+        json!({"show": "person", "id": 3})
+    );
+    assert_eq!(Show::pane("addPerson"), Some(Show::AddPerson));
+    // A card without the app's link shows nothing.
+    assert_eq!(link_shows(&data, &["https://example.com"]), None);
 }

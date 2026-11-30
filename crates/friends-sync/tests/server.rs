@@ -259,9 +259,15 @@ fn errors_say_what_to_do() {
             ..Changes::default()
         },
     );
+    // The user reads a plain sentence; why it failed is kept for the log.
+    let err = err.unwrap_err();
     assert_eq!(
-        err.unwrap_err().to_string(),
-        "Couldn't sync with your Friendship Reminder account: the account's database isn't set up yet"
+        err,
+        SyncError::Failed("the account's database isn't set up yet".into())
+    );
+    assert_eq!(
+        err.to_string(),
+        "Couldn't sync with your Friendship Reminder account. Friendship Reminder will try again."
     );
 
     let fake = Fake::default();

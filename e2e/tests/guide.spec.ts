@@ -39,9 +39,9 @@ test("a new user signs in or not, then picks people from Contacts", async ({ pag
   const rows = page.getByTestId("person-row");
   await expect(rows).toHaveCount(2);
   // In touch today (Wed Nov 18) + 30 = Fri Dec 18 → Sat Dec 19; reminder Mon Dec 14.
-  await expect(rows.filter({ hasText: "Chloé Martin" })).toContainText("Monthly · Reminder in 4 weeks, Mon, Dec 14");
+  await expect(rows.filter({ hasText: "Chloé Martin" })).toContainText("Monthly · in 4 weeks · Mon, Dec 14");
   // + 90 = Tue Feb 16 → Sat Feb 20; reminder Mon Feb 15.
-  await expect(rows.filter({ hasText: "Kofi Mensah" })).toContainText("Quarterly · Reminder in 3 months, Mon, Feb 15, 2027");
+  await expect(rows.filter({ hasText: "Kofi Mensah" })).toContainText("Quarterly · in 3 months · Mon, Feb 15, 2027");
 
   // Done once: the guide doesn't come back.
   await page.reload();
@@ -56,7 +56,7 @@ test("signing in on the first page leads to Contacts, which can be skipped", asy
   await expect(page.getByRole("heading", { name: "Who do you want to keep up with?" })).toBeVisible();
   await page.getByRole("button", { name: "Skip" }).click();
   await expect(page.getByText("Nobody yet")).toBeVisible();
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "General" }).click();
   await expect(page.getByText("Signed in with Apple")).toBeVisible();
 });
 
@@ -73,7 +73,7 @@ test("Add person offers people from Contacts, and marks who's in the list alread
   await setContactsAccess(request, "allowed");
   await openPreferences(page);
   await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   const picker = page.getByRole("region", { name: "Contacts" });
   await expect(picker.getByRole("checkbox", { name: "Ana Torres, already added" })).toBeDisabled();
   await expect(picker.getByText("Already added")).toBeVisible();
@@ -84,20 +84,28 @@ test("Add person offers people from Contacts, and marks who's in the list alread
 
   // Ben's card now carries the link back, so he shows as added too.
   await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   await expect(picker.getByRole("checkbox", { name: "Ben Okafor, already added" })).toBeDisabled();
 });
 
-test("without access to Contacts the picker says how to allow it, and Cancel goes back", async ({ page, request }) => {
+test("without access to Contacts the picker says how to allow it, and offers adding by name", async ({ page, request }) => {
   await seed(request);
   await setContactsAccess(request, "denied");
   await openPreferences(page);
-  await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add by name" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   await expect(page.getByText("Friendship Reminder can't see your contacts")).toBeVisible();
   await expect(page.getByText(/Privacy & Security › Contacts/)).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Open System Settings…" })).toBeVisible();
+  await page.getByRole("button", { name: "Add by name" }).click();
   await expect(page.getByRole("form", { name: "Add person" })).toBeVisible();
+
+  // Turned on in System Settings meanwhile: back in the window, the list shows.
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
+  await expect(page.getByText("Friendship Reminder can't see your contacts")).toBeVisible();
+  await setContactsAccess(request, "allowed");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByLabel("Search contacts")).toBeVisible();
 });
 
 test("on iPhone, people shared in Apple's sheet go straight to how often", async ({ page, request }) => {
@@ -110,7 +118,9 @@ test("on iPhone, people shared in Apple's sheet go straight to how often", async
 
   // Ben, Elif and Iris were chosen in Apple's sheet: no list to tick again, just how often.
   const picker = page.getByRole("region", { name: "Contacts" });
-  await expect(picker.getByRole("heading", { name: "How often?" })).toBeVisible();
+  // One heading on the page, the guide's: the card just says what to do.
+  await expect(picker.getByText("Pick how often to be in touch with each person you chose.")).toBeVisible();
+  await expect(picker.getByRole("heading", { name: "How often?" })).toHaveCount(0);
   await expect(picker.getByLabel("Search contacts")).toHaveCount(0);
   await expect(picker.getByRole("checkbox")).toHaveCount(3);
   await expect(picker.getByRole("checkbox", { name: "Elif Yılmaz" })).toBeChecked();
@@ -122,7 +132,7 @@ test("on iPhone, people shared in Apple's sheet go straight to how often", async
   await page.getByRole("button", { name: "Add 3 people" }).click();
   // Notifications are allowed already: You're set just says who's first.
   await expect(page.getByRole("heading", { name: "You're set" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Turn on reminders" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Turn on notifications" })).toHaveCount(0);
   await page.getByRole("button", { name: "Done" }).click();
 
   await page.getByRole("tab", { name: /People/ }).click();
@@ -138,7 +148,7 @@ test("with only some contacts shared, people shared in Settings go straight to h
   await page.goto("/phone.html");
   await page.getByRole("tab", { name: /People/ }).click();
   await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
 
   // Importing shows those shared already (it doesn't send the user off to Settings by itself).
   const picker = page.getByRole("region", { name: "Contacts" });
@@ -158,13 +168,13 @@ test("with only some contacts shared, people shared in Settings go straight to h
 
   // Again: everyone shared so far, to tick, and the way to share more.
   await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   await expect(picker.getByRole("checkbox", { name: "Kofi Mensah, already added" })).toBeDisabled();
   await expect(picker.getByRole("checkbox", { name: "Lena Fischer" })).not.toBeChecked();
   await expect(picker.getByRole("button", { name: "Share more contacts…" })).toBeVisible();
 });
 
-test("on iPhone, You're set turns reminders on, and iOS asks then", async ({ page, request }) => {
+test("on iPhone, You're set turns notifications on, and iOS asks then", async ({ page, request }) => {
   await seedNewUser(request);
   await setContactsAccess(request, "allowed");
   await setNotificationAccess(request, "notAsked");
@@ -175,10 +185,10 @@ test("on iPhone, You're set turns reminders on, and iOS asks then", async ({ pag
 
   await expect(page.getByRole("heading", { name: "You're set" })).toBeVisible();
   await expect(page.getByText(/Next, iOS asks whether to allow it/)).toBeVisible();
-  await page.getByRole("button", { name: "Turn on reminders" }).click();
+  await page.getByRole("button", { name: "Turn on notifications" }).click();
   // Allowed: the guide is over, and Today has no card asking again.
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Get reminded on the day" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Get a notification on the day" })).toHaveCount(0);
   await expect(page.getByTestId("upcoming-person")).toContainText("Ana Torres");
 });
 
@@ -191,7 +201,7 @@ test("on iPhone, Not now on You're set leaves Today's card to ask later", async 
   await page.getByRole("checkbox", { name: "Ana Torres" }).check();
   await page.getByRole("button", { name: "Add 1 person" }).click();
   await page.getByRole("button", { name: "Not now" }).click();
-  await expect(page.getByRole("heading", { name: "Get reminded on the day" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get a notification on the day" })).toBeVisible();
   // Done once: the last page doesn't come back.
   await page.reload();
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
@@ -208,7 +218,7 @@ test("after Skip, the empty screens offer ways to add someone", async ({ page, r
   await page.getByRole("button", { name: "Add by name" }).click();
   await expect(page.getByRole("form", { name: "Add person" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "Add from Contacts" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   await expect(page.getByRole("region", { name: "Contacts" })).toBeVisible();
 });
 
@@ -229,13 +239,13 @@ test("when the guide closes, focus goes to the screen now showing", async ({ pag
     await page.keyboard.press("Enter");
   };
 
-  // Skip on the Mac: Add person, in the People pane.
+  // Skip on the Mac: the empty People pane's first way to add someone.
   await seedNewUser(request);
   await openPreferences(page);
   await press("Not now");
   await press("Skip");
   await expect(page.getByText("Nobody yet")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add person" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Add from Contacts…" })).toBeFocused();
 
   // Adding people from Contacts on the Mac: Add person too.
   await seedNewUser(request);
@@ -332,19 +342,17 @@ test("when the guide's buttons swap on the same page, focus goes to what replace
   await release("list_contacts");
   await expect(page.getByLabel("Search contacts")).toBeFocused();
 
-  // Without access, Try again comes back once the list is asked for again.
+  // Without access, the way to turn it on stays focused after the trip to System Settings (where
+  // nothing changed), not lost.
   await seedNewUser(request);
   await setContactsAccess(request, "denied");
   await openPreferences(page);
   await press("Not now");
   await waitFor("list_contacts");
   await release("list_contacts");
-  await press("Try again");
-  await waitFor("list_contacts");
-  await expect(page.getByText("Opening Contacts…")).toBeFocused();
-  await release("list_contacts");
   await expect(page.getByText("Friendship Reminder can't see your contacts")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
+  await press("Open System Settings…");
+  await expect(page.getByRole("button", { name: "Open System Settings…" })).toBeFocused();
 
   // On iPhone the list's first person takes it, not the search field, which would bring up the keyboard.
   await seedNewUser(request);
@@ -365,7 +373,7 @@ test("the link on a contact card opens the app at that person", async ({ page, r
   await setContactsAccess(request, "allowed");
   await openPreferences(page);
   await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   await page.getByRole("checkbox", { name: "Iris Novak" }).check();
   await page.getByRole("button", { name: "Add 1 person" }).click();
   const iris = page.getByTestId("person-row").filter({ hasText: "Iris Novak" });
@@ -377,7 +385,7 @@ test("the link on a contact card opens the app at that person", async ({ page, r
   expect(String(id)).toBe(await iris.getAttribute("data-person-id"));
 
   // The app comes forward on People, at Iris, lit up for a moment.
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "General" }).click();
   await page.reload();
   await expect(page.getByRole("tab", { name: /People/ })).toHaveAttribute("aria-selected", "true");
   await expect(iris).toHaveClass(/is-highlighted/);

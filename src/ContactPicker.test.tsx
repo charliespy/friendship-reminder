@@ -6,6 +6,7 @@ type Imported = { name: string; contact: string; frequencyDays: number }[];
 
 const listContacts = vi.fn<(ask: boolean) => Promise<ContactList>>();
 const shareMoreContacts = vi.fn<() => Promise<ContactList>>();
+const openContactsSettings = vi.fn<() => Promise<ContactList>>();
 const importContacts = vi.fn<(people: Imported) => Promise<View>>();
 
 vi.mock("./api", async (orig) => ({
@@ -13,6 +14,7 @@ vi.mock("./api", async (orig) => ({
   api: {
     listContacts: (ask: boolean) => listContacts(ask),
     shareMoreContacts: () => shareMoreContacts(),
+    openContactsSettings: () => openContactsSettings(),
     importContacts: (people: Imported) => importContacts(people),
   },
 }));
@@ -53,6 +55,7 @@ afterEach(() => {
   cleanup();
   listContacts.mockReset();
   shareMoreContacts.mockReset();
+  openContactsSettings.mockReset();
   importContacts.mockReset();
   onClose.mockReset();
   onAdded.mockReset();
@@ -195,6 +198,33 @@ describe("ContactPicker adding", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("asks before closing with people ticked, and keeps them on Keep picking", async () => {
+    renderPicker();
+    fireEvent.click(await screen.findByLabelText("Kofi Mensah"));
+    fireEvent.click(await screen.findByLabelText("Renée Martin"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("Leave without adding 2 people?");
+    // Staying is focused, so a second Enter doesn't leave.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep picking" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep picking" }));
+    expect((screen.getByLabelText("Kofi Mensah") as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("button", { name: "Add 2 people" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(importContacts).not.toHaveBeenCalled();
+  });
+
+  it("says what to do next once someone is selected", async () => {
+    renderPicker();
+    expect(await screen.findByText("Select someone to pick how often to be in touch with them.")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Kofi Mensah"));
+    expect(screen.getByText("Pick how often for each, then add them.")).toBeTruthy();
+  });
 });
 
 describe("ContactPicker access", () => {
@@ -214,7 +244,7 @@ describe("ContactPicker access", () => {
     listContacts.mockImplementationOnce(() => Promise.resolve({ status: "notAsked" }));
     renderPicker();
     expect(await screen.findByText("Add people from your Contacts")).toBeTruthy();
-    // What it reads: names, and the web addresses on a card, as in SECURITY.md.
+    // What it reads: names, and the app's link on a card, as in SECURITY.md.
     expect(
       screen.getByText(/reads only names, and the web addresses on a card to spot people already in your list\./),
     ).toBeTruthy();
@@ -226,16 +256,31 @@ describe("ContactPicker access", () => {
     expect(listContacts.mock.calls).toEqual([[false], [true]]);
   });
 
-  it("says how to turn access on when it was denied", async () => {
+  it("says how to turn access on when it was denied, opens System Settings, and reads again on return", async () => {
     listContacts.mockImplementation(() => Promise.resolve({ status: "denied" }));
+    openContactsSettings.mockImplementation(() => Promise.resolve({ status: "denied" }));
     renderPicker();
     expect(await screen.findByText("Friendship Reminder can't see your contacts")).toBeTruthy();
     expect(screen.getByText(/System Settings › Privacy & Security › Contacts/)).toBeTruthy();
+    // Without a name form to go to, no Add by name.
+    expect(screen.queryByRole("button", { name: "Add by name" })).toBeNull();
 
+    fireEvent.click(screen.getByRole("button", { name: "Open System Settings…" }));
+    expect(openContactsSettings).toHaveBeenCalledTimes(1);
+
+    // Back from System Settings: the window comes to the front, and the list is read again.
     listContacts.mockImplementation(() => Promise.resolve(allowed([renee])));
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    window.dispatchEvent(new Event("focus"));
     expect(await screen.findByLabelText("Renée Martin")).toBeTruthy();
     expect(listContacts.mock.calls).toEqual([[false], [false]]);
+  });
+
+  it("offers adding by name when it was denied", async () => {
+    listContacts.mockImplementation(() => Promise.resolve({ status: "denied" }));
+    const onAddByName = vi.fn();
+    render(<ContactPicker closeLabel="Cancel" onClose={onClose} onAdded={onAdded} onAddByName={onAddByName} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add by name" }));
+    expect(onAddByName).toHaveBeenCalled();
   });
 });
 
@@ -252,11 +297,16 @@ describe("ContactPicker on iPhone", () => {
     expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Continue" }));
   });
 
-  it("says where to turn access on in iOS Settings", async () => {
+  it("says where to turn access on in iOS Settings, and opens it", async () => {
     listContacts.mockImplementation(() => Promise.resolve({ status: "denied" }));
+    openContactsSettings.mockImplementation(() => Promise.resolve(allowed([renee])));
     renderPicker();
-    expect(await screen.findByText(/Settings › Apps › Friendship Reminder/)).toBeTruthy();
+    expect(await screen.findByText(/Turn on Contacts for Friendship in the Settings app\./)).toBeTruthy();
     expect(screen.queryByText(/System Settings/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Settings…" }));
+    // Back from Settings with access on: the list.
+    expect(await screen.findByLabelText("Renée Martin")).toBeTruthy();
   });
 
   it("doesn't focus the search, which would open the keyboard", async () => {

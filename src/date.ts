@@ -71,3 +71,45 @@ export function formatRange(start: IsoDate, end: IsoDate, today: IsoDate): strin
   if (a.getMonth() === b.getMonth()) return `${a.toLocaleDateString("en-US", md)} – ${b.getDate()}${year}`;
   return `${a.toLocaleDateString("en-US", md)} – ${b.toLocaleDateString("en-US", md)}${year}`;
 }
+
+/** "Nov 14" (with the year when it isn't this year's): a day without its weekday, for narrow rows. */
+export function shortDay(iso: IsoDate, today: IsoDate): string {
+  const date = parseIso(iso);
+  const sameYear = date.getFullYear() === parseIso(today).getFullYear();
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+/**
+ * What a person's row says about when to reach out, in parts so the missed day can be coloured on
+ * its own:
+ * - missed: "Missed Sat, Nov 14" (the day suggested that went by; just "Missed" without one), then
+ *   "next Sat, Nov 21";
+ * - due: "Aim for Sat, Nov 21";
+ * - coming up: "in 4 weeks · Mon, Dec 14" (`rest`, the reminder's day).
+ */
+export function whenParts(
+  p: {
+    due: boolean;
+    overdue: boolean;
+    nextTarget: IsoDate;
+    notificationDate: IsoDate;
+    suggestedEarlier: IsoDate | null;
+  },
+  today: IsoDate,
+  /** Leaves the weekdays out of a missed row's days ("Missed Nov 14 · next Nov 21"), for narrow rows. */
+  short = false,
+): { missed: string | null; rest: string } {
+  if (p.due && p.overdue) {
+    const day = (iso: IsoDate) => (short ? shortDay(iso, today) : formatDay(iso, today));
+    return {
+      missed: p.suggestedEarlier ? `Missed ${day(p.suggestedEarlier)}` : "Missed",
+      // A catch-up target that has come already: "aim for today".
+      rest: p.nextTarget <= today ? "aim for today" : `next ${day(p.nextTarget)}`,
+    };
+  }
+  if (p.due) return { missed: null, rest: `Aim for ${aimDay(p.nextTarget, today)}` };
+  return {
+    missed: null,
+    rest: `${relativeDay(p.notificationDate, today)} · ${formatDay(p.notificationDate, today)}`,
+  };
+}

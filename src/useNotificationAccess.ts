@@ -68,13 +68,15 @@ export function useNotificationAccess() {
 export type NotificationAccessState = ReturnType<typeof useNotificationAccess>;
 
 /**
- * Whether to offer turning reminders on (iOS hasn't been asked yet): only once there's someone to be
- * reminded about, with reminders on in Settings. Today's card and the guide's last page both ask.
+ * Whether to offer turning notifications on (iOS hasn't been asked yet): only once there's someone to
+ * be reminded about, with notifications on in Settings. Today's card and the guide's last page both
+ * ask. The Mac always answers "allowed" (its notifications need no question, see desktop.rs), so it
+ * never offers.
  */
 export function offersToAsk(view: View, access: NotificationAccessState["access"]): boolean {
   return access === "notAsked" && view.settings.notifications && view.people.length > 0;
 }
 
-/** What a reminder is, said before iOS asks. */
+/** What a notification is, said before iOS asks. */
 export const NOTIFY_TEXT =
   "Friendship Reminder can send a notification on the morning it's time to reach out to someone. Next, iOS asks whether to allow it.";

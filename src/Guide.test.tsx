@@ -1,14 +1,16 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Account, GuideStep, Person, View } from "./api";
 
 const finishGuide = vi.fn<(step: string) => Promise<View>>();
+const notifyLater = vi.fn<() => Promise<View>>(() => new Promise(() => {}));
 let account: Account = { status: "signedOut", warning: null };
 
 vi.mock("./api", async (orig) => ({
   ...(await orig<typeof import("./api")>()),
   api: {
     finishGuide: (step: string) => finishGuide(step),
+    notifyLater: () => notifyLater(),
     getAccount: () => Promise.resolve(account),
     onAccountChanged: () => Promise.resolve(() => {}),
     listContacts: () => new Promise(() => {}),
@@ -28,6 +30,8 @@ function view(guide: Steps, people: Person[] = []): View {
     settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
     unreadableFile: null,
     guideLeft: (["signIn", "import", "ready"] as const).filter((step) => !guide[step]),
+    notificationsDeclined: false,
+    checkUpdates: true,
   };
 }
 
@@ -158,11 +162,13 @@ describe("WithGuide", () => {
     expect(screen.getByText("Maya Chen")).toBeTruthy();
     // Not one of the counted pages: it follows only when people were added.
     expect(screen.queryByText(/^Step \d of/)).toBeNull();
+    // Which days reminders aim for (Weekends only here), and where to change that.
+    expect(screen.getByText("Reminders aim for weekends. You can change that in Settings.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(finishGuide).toHaveBeenCalledWith("ready");
   });
 
-  it("on iPhone, offers to turn reminders on, and moves on once iOS has answered", async () => {
+  it("on iPhone, offers to turn notifications on, and moves on once iOS has answered", async () => {
     finishGuide.mockResolvedValue(view(done));
     const allow = vi.fn(() => Promise.resolve("allowed" as const));
     const notify = { access: "notAsked" as const, allow, busy: false, error: null, clearError: vi.fn() };
@@ -171,7 +177,7 @@ describe("WithGuide", () => {
         the app
       </WithGuide>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Turn on reminders" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications" }));
     expect(allow).toHaveBeenCalled();
     await vi.waitFor(() => expect(finishGuide).toHaveBeenCalledWith("ready"));
   });
@@ -184,7 +190,7 @@ describe("WithGuide", () => {
         the app
       </WithGuide>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Turn on reminders" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications" }));
     await vi.waitFor(() => expect(allow).toHaveBeenCalled());
     expect(finishGuide).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("iOS didn't answer.");
@@ -202,6 +208,8 @@ describe("WithGuide", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
     expect(finishGuide).toHaveBeenCalledWith("ready");
     await vi.waitFor(() => expect(clearError).toHaveBeenCalled());
+    // It counts like Today's card's "Not now": after a second, the offer stays away.
+    expect(notifyLater).toHaveBeenCalled();
   });
 
   it("keeps the error from asking iOS when Not now couldn't be saved", async () => {
@@ -266,9 +274,28 @@ describe("WithGuide", () => {
         the app
       </WithGuide>,
     );
-    const turnOn = (await screen.findByRole("button", { name: "Turn on reminders" })) as HTMLButtonElement;
+    const turnOn = (await screen.findByRole("button", { name: "Turn on notifications" })) as HTMLButtonElement;
     expect(turnOn.disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Not now" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+  });
+
+  it("says what to do when the list takes a while to come down", async () => {
+    vi.useFakeTimers();
+    try {
+      account = signedIn(null);
+      render(
+        <WithGuide view={view(fresh)} landing="app">
+          the app
+        </WithGuide>,
+      );
+      await act(async () => {});
+      expect(screen.getByRole("heading", { name: "Getting your list" })).toBeTruthy();
+      expect(screen.queryByText(/Taking a while\?/)).toBeNull();
+      act(() => vi.advanceTimersByTime(15_000));
+      expect(screen.getByText(/Taking a while\? Check your connection, or skip/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -53,7 +53,8 @@ export const SAMPLE: SeedPerson[] = [
   { name: "Theo Marsh", frequencyDays: 90, lastConnected: "2026-09-29" },
 ];
 
-export async function openPreferences(page: Page, tab?: "People" | "Blocked dates" | "Settings") {
+/** Opens the Settings window (preferences.html), at `tab`. */
+export async function openPreferences(page: Page, tab?: "People" | "Blocked dates" | "General") {
   await page.goto("/preferences.html");
   if (tab) await page.getByRole("tab", { name: tab }).click();
 }
@@ -75,6 +76,12 @@ export async function setContactsAccess(
   answer: "notAsked" | "notAskedLimited" | "allowed" | "limited" | "denied",
 ) {
   const res = await request.post(`${server}/__test/contacts`, { data: JSON.stringify(answer), headers: JSON_HEADERS });
+  expect(res.ok()).toBeTruthy();
+}
+
+/** A new version of the Mac app ready on GitHub, or none (null). Each reset starts with none. */
+export async function setUpdate(request: APIRequestContext, version: string | null) {
+  const res = await request.post(`${server}/__test/update`, { data: JSON.stringify(version), headers: JSON_HEADERS });
   expect(res.ok()).toBeTruthy();
 }
 

@@ -3,16 +3,11 @@
  * be today (you met on the Saturday, and only opened Friendship Reminder on Monday), and the next target counts
  * from it.
  */
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type Ref,
-} from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { api, type IsoDate, type Person } from "./api";
+import { useOfferUndo } from "./components/UndoBar";
 import { formatDay } from "./date";
+import { onPhone } from "./platform";
 import { useAction } from "./useView";
 
 /** Closes the question's dialog (jsdom, in tests, has no `close`). */
@@ -36,7 +31,7 @@ export function DoneButton({
   /** Called once it has finished, with whether it worked. */
   onEnd?: (ok: boolean) => void;
 }) {
-  const { run, busy, error, setError } = useAction();
+  const { runFor, busy, error, setError } = useAction();
   const dialog = useRef<HTMLDialogElement>(null);
   // The question is drawn only while open, so closed ones add nothing to each row.
   const [shown, setShown] = useState(false);
@@ -44,13 +39,15 @@ export function DoneButton({
   const [day, setDay] = useState(today);
   const titleId = useId();
   const dayId = useId();
+  const title = useRef<HTMLHeadingElement>(null);
+  const offerUndo = useOfferUndo();
 
   const suggestedEarlier = person.suggestedEarlier;
 
   const open = () => {
     setError(null);
     setPicking(false);
-    setDay(today);
+    setDay(person.anotherDay ?? today);
     setShown(true);
   };
   useLayoutEffect(() => {
@@ -59,6 +56,9 @@ export function DoneButton({
     // jsdom has no showModal; the real webviews all do.
     if (typeof d.showModal === "function") d.showModal();
     else d.setAttribute("open", "");
+    // On iPhone, VoiceOver reads the question first, and no answer shows as picked before a tap. The
+    // Mac keeps focus on the first answer, for the keyboard.
+    if (onPhone()) title.current?.focus();
   }, [shown]);
   // The menu bar list hides when it loses focus: an unanswered question goes with it, so it isn't
   // waiting there, with an old day, the next time the list opens.
@@ -80,11 +80,13 @@ export function DoneButton({
 
   const done = async (on: IsoDate) => {
     onStart?.(on);
-    const ok = await run(() =>
-      // Always the day shown: the app's own today may have moved on past midnight.
-      api.markDone(person.id, on),
-    );
-    if (ok) close();
+    // Always the day shown: the app's own today may have moved on past midnight.
+    const answer = await runFor(() => api.markDone(person.id, on));
+    const ok = answer !== undefined;
+    if (ok) {
+      close();
+      offerUndo(answer, { message: `Marked ${person.name} as done`, focus: `[data-done-for="${person.id}"]` });
+    }
     onEnd?.(ok);
   };
 
@@ -96,6 +98,7 @@ export function DoneButton({
         disabled={busy}
         onClick={open}
         aria-label={`Mark ${person.name} as done`}
+        data-done-for={person.id}
       >
         Done
       </button>
@@ -120,34 +123,32 @@ export function DoneButton({
       >
         {shown && (
           <div className="done-box">
-            <h2 className="done-title" id={titleId}>
+            <h2
+              className="done-title"
+              id={titleId}
+              ref={title}
+              // Focusable on iPhone only: on the Mac the dialog would put focus there instead of on
+              // the first answer.
+              tabIndex={onPhone() ? -1 : undefined}
+            >
               When were you in touch with {person.name}?
             </h2>
             <div className="done-options">
               {suggestedEarlier && (
-                <button
-                  className="done-option"
-                  disabled={busy}
-                  onClick={() => done(suggestedEarlier)}
-                >
+                <button className="done-option" disabled={busy} onClick={() => done(suggestedEarlier)}>
                   <span className="choice-title">On the day suggested</span>
-                  <span className="choice-text">
-                    {formatDay(suggestedEarlier, today)}
-                  </span>
+                  <span className="choice-text">{formatDay(suggestedEarlier, today)}</span>
                 </button>
               )}
-              <button
-                className="done-option"
-                disabled={busy}
-                onClick={() => done(today)}
-              >
+              <button className="done-option" disabled={busy} onClick={() => done(today)}>
                 <span className="choice-title">Today</span>
                 <span className="choice-text">
                   {formatDay(today, today)}
                   {person.suggestedToday && " · the day suggested"}
                 </span>
               </button>
-              {picking ? (
+              {/* In touch today already: today is the only day to pick, and it has its own answer. */}
+              {person.anotherDay === null ? null : picking ? (
                 <form
                   className="done-option done-pick"
                   onSubmit={(e) => {
@@ -161,6 +162,7 @@ export function DoneButton({
                   <div className="done-pick-row">
                     <input
                       id={dayId}
+                      className="input"
                       type="date"
                       value={day}
                       min={person.earliestDone}
@@ -169,21 +171,13 @@ export function DoneButton({
                       autoFocus
                       onChange={(e) => setDay(e.target.value)}
                     />
-                    <button
-                      type="submit"
-                      className="btn btn-primary"
-                      disabled={busy || !day}
-                    >
+                    <button type="submit" className="btn btn-primary" disabled={busy || !day}>
                       Done
                     </button>
                   </div>
                 </form>
               ) : (
-                <button
-                  className="done-option"
-                  disabled={busy}
-                  onClick={() => setPicking(true)}
-                >
+                <button className="done-option" disabled={busy} onClick={() => setPicking(true)}>
                   <span className="choice-title">Another day…</span>
                   <span className="choice-text">Pick it on a calendar.</span>
                 </button>
@@ -194,11 +188,7 @@ export function DoneButton({
                 {error}
               </p>
             )}
-            <button
-              className="btn btn-quiet done-cancel"
-              disabled={busy}
-              onClick={close}
-            >
+            <button className="btn btn-quiet done-cancel" disabled={busy} onClick={close}>
               Cancel
             </button>
           </div>
