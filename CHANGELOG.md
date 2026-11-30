@@ -9,6 +9,8 @@ word for word, so it is short and in plain words, under **New**, **Fixed**, **Ch
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
 ### New
 
 - **Undo** after Done and after removing blocked dates: a line under the list says what happened,
@@ -19,6 +21,14 @@ word for word, so it is short and in plain words, under **New**, **Fixed**, **Ch
 - On the Mac, the menu bar list works with the arrow keys, ⌘, opens Settings and ⌘Q quits. It's
   only as tall as what it shows, and with nobody in it yet, offers **Add people…**.
 - When Contacts access is off, the picker offers **Open Settings…** and **Add by name**.
+
+### Fixed
+
+- Done's question no longer shows a stray blue line, and "Another day" starts on the day you
+  missed (or yesterday).
+- A contact-card link to someone who isn't in your list on that device says so, instead of
+  opening an empty window.
+- The first-run guide's buttons stay in view when the window opens at its first size.
 
 ### Changed
 
@@ -34,13 +44,7 @@ word for word, so it is short and in plain words, under **New**, **Fixed**, **Ch
 - On iPhone, text follows your text size in iOS Settings, small buttons are easier to tap, the
   Contacts picker keeps Cancel and Add on screen, the notifications card sits under who to reach
   out to (and stays away after a second Not now), and Blocked has its own icon.
-
-### Fixed
-
-- Done's question no longer shows a stray blue line, and "Another day" starts on the day you
-  missed (or yesterday).
-- A contact-card link to someone who isn't in your list on that device says so, instead of
-  opening an empty window.
+- Updated the libraries Friendship Reminder is built on.
 
 ## [0.4.0] - 2026-11-29
 
