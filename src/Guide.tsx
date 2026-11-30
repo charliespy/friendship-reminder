@@ -248,7 +248,7 @@ function WaitStep({ dots, busy, onSkip }: { dots: boolean; busy: boolean; onSkip
 
 function ImportStep({ phone, dots, onSkip }: { phone: boolean; dots: boolean; onSkip: () => void }) {
   return (
-    <section className="guide-step guide-step-wide" aria-labelledby="guide-title">
+    <section className="guide-step guide-step-wide guide-step-picker" aria-labelledby="guide-title">
       {dots && <Progress step="import" />}
       <h1 id="guide-title" tabIndex={-1}>
         Who do you want to keep up with?

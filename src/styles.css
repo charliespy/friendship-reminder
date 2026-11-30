@@ -1572,6 +1572,8 @@ html.in-browser #root {
  * wide as a pane, for the contact list.
  */
 .guide {
+  --guide-pad: var(--space-6);
+  --guide-rest: 310px;
   display: flex;
   min-height: 100%;
   background: var(--window);
@@ -1582,7 +1584,7 @@ html.in-browser #root {
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: var(--space-6) var(--space-5);
+  padding: var(--guide-pad) var(--space-5);
 }
 
 .guide-step {
@@ -1641,6 +1643,35 @@ html.in-browser #root {
 
 .guide .error {
   margin-top: var(--space-3);
+}
+
+/*
+ * On the Mac, the Contacts page fits the window: the contact list gives up height (it scrolls
+ * already), down to about three rows, so Skip and Add stay in view. `--guide-rest` is the rest of
+ * that page: the dots, heading, lead, search, and the footer with the buttons (the page is 560
+ * points wide in any Preferences window, so its lines wrap the same). If it's ever more, the page
+ * scrolls, as it would without this.
+ */
+.guide:not(.guide-phone) .guide-step-picker .picker-list {
+  max-height: clamp(120px, 100vh - 2 * var(--guide-pad) - var(--guide-rest), 280px);
+}
+
+/* A short window (Preferences opens 520 points tall): less space between the parts of a page. */
+@media (max-height: 600px) {
+  .guide:not(.guide-phone) {
+    --guide-pad: var(--space-4);
+    --guide-rest: 294px;
+  }
+
+  .guide:not(.guide-phone) .guide-progress,
+  .guide:not(.guide-phone) .guide-lead,
+  .guide:not(.guide-phone) .guide-how {
+    margin-bottom: var(--space-4);
+  }
+
+  .guide:not(.guide-phone) .guide-how {
+    gap: var(--space-3);
+  }
 }
 
 /* On iPhone: from the top of the screen, past the status bar, with full-width buttons. */
