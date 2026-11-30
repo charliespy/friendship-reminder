@@ -181,11 +181,24 @@ function PersonRow({
 /** How long a person opened from their contact card stays highlighted. */
 const HIGHLIGHT_MS = 2500;
 
-/** `shown`: a person to bring into view, opened from their contact card. */
-export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown | null }) {
+/**
+ * `shown`: a person to bring into view, opened from their contact card.
+ * `focusAdd`: changes when another screen sends the user here to add someone (Today's "Add people"):
+ * focus goes to Add person, or with adding open already, to where the form or picker starts.
+ */
+export function PeoplePane({
+  view,
+  shown = null,
+  focusAdd = 0,
+}: {
+  view: View;
+  shown?: Shown | null;
+  focusAdd?: number;
+}) {
   const [adding, setAdding] = useState(false);
-  // Add person's "Import from Contacts": the picker in place of the form.
-  const [importing, setImporting] = useState(false);
+  // The picker in place of the form: from Add person's "Import from Contacts" (Cancel goes back to
+  // the form), or straight from the empty list's "Add from Contacts" (Cancel goes back to the list).
+  const [importing, setImporting] = useState<false | "fromForm" | "direct">(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [confirming, setConfirming] = useState(false);
@@ -228,6 +241,22 @@ export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown |
     | { deselected: number }
     | null
   >(null);
+  // Opens adding: the form, or the picker (from the empty list, Cancel goes back to the list).
+  const startAdding = (picker: false | "direct") => {
+    setAdding(true);
+    setImporting(picker);
+    setEditing(null);
+  };
+  useEffect(() => {
+    if (!focusAdd) return;
+    (addButton.current ?? section.current?.querySelector<HTMLElement>("[data-focus], form input, .picker input"))?.focus();
+  }, [focusAdd]);
+  // Closes Contacts and adding altogether, back to the list with focus on Add person.
+  const closeImport = () => {
+    returnFocus.current = "add";
+    setImporting(false);
+    setAdding(false);
+  };
   // Re-renders the pane when a Done command finishes (its busy state lives in the row).
   const [, setDoneFinished] = useState(0);
   useEffect(() => {
@@ -313,7 +342,7 @@ export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown |
             ref={addButton}
             id="add-person"
             className="btn btn-primary"
-            onClick={() => (setAdding(true), setImporting(false), setEditing(null))}
+            onClick={() => startAdding(false)}
           >
             Add person
           </button>
@@ -325,8 +354,8 @@ export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown |
           <div className="form-card-spacing">
             <ContactPicker
               closeLabel="Cancel"
-              onClose={() => setImporting(false)}
-              onAdded={() => ((returnFocus.current = "add"), setImporting(false), setAdding(false))}
+              onClose={importing === "direct" ? closeImport : () => setImporting(false)}
+              onAdded={closeImport}
             />
           </div>
         ) : (
@@ -336,7 +365,7 @@ export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown |
             submitLabel="Add person"
             onSubmit={(d) => api.addPerson(d)}
             onCancel={() => ((returnFocus.current = "add"), setAdding(false))}
-            onImport={() => setImporting(true)}
+            onImport={() => setImporting("fromForm")}
           />
         ))}
 
@@ -394,6 +423,22 @@ export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown |
           <div className="card empty">
             <strong>Nobody yet</strong>
             Add someone, and Friendship Reminder will remind you when it's time to reach out.
+            <span className="empty-actions">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => startAdding("direct")}
+              >
+                Add from Contacts
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => startAdding(false)}
+              >
+                Add by name
+              </button>
+            </span>
           </div>
         )
       ) : (

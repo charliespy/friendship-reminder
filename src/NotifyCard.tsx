@@ -6,7 +6,7 @@
 import { useState } from "react";
 import type { View } from "./api";
 import { useFocusWhenGone } from "./useFocusWhenGone";
-import type { NotificationAccessState } from "./useNotificationAccess";
+import { NOTIFY_TEXT, offersToAsk, type NotificationAccessState } from "./useNotificationAccess";
 
 /** `afterClose`: where focus goes when the card goes away with its focused button. */
 export function NotifyCard({
@@ -19,16 +19,13 @@ export function NotifyCard({
   afterClose: () => HTMLElement | null;
 }) {
   const [later, setLater] = useState(false);
-  const shown = !later && notify.access === "notAsked" && view.settings.notifications && view.people.length > 0;
+  const shown = !later && offersToAsk(view, notify.access);
   const focus = useFocusWhenGone(shown, afterClose);
   if (!shown) return null;
   return (
     <section className="card notify-card" aria-labelledby="notify-title" {...focus}>
       <h3 id="notify-title">Get reminded on the day</h3>
-      <p className="muted">
-        Friendship Reminder can send a notification on the morning it's time to reach out to someone. Next, iOS asks
-        whether to allow it.
-      </p>
+      <p className="muted">{NOTIFY_TEXT}</p>
       {notify.error && (
         <p className="error" role="alert">
           {notify.error}

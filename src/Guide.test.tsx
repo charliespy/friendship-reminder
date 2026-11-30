@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Account, Person, View } from "./api";
+import type { Account, GuideStep, Person, View } from "./api";
 
 const finishGuide = vi.fn<(step: string) => Promise<View>>();
 let account: Account = { status: "signedOut", warning: null };
@@ -17,19 +17,23 @@ vi.mock("./api", async (orig) => ({
 
 const { WithGuide, guideStep } = await import("./Guide");
 
-function view(guide: View["guide"], people: Person[] = []): View {
+/** Which steps are behind you, as the core keeps them. */
+type Steps = Record<GuideStep, boolean>;
+
+function view(guide: Steps, people: Person[] = []): View {
   return {
     today: "2026-11-18",
     people,
     blocked: [],
     settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
     unreadableFile: null,
-    guide,
+    guideLeft: (["signIn", "import", "ready"] as const).filter((step) => !guide[step]),
   };
 }
 
-const someone = { id: 1, name: "Maya Chen" } as Person;
-const fresh = { signIn: false, import: false };
+const someone = { id: 1, name: "Maya Chen", notificationDate: "2026-12-14" } as Person;
+const fresh = { signIn: false, import: false, ready: false };
+const done = { signIn: true, import: true, ready: true };
 const signedOut: Account = { status: "signedOut", warning: null };
 const signedIn = (lastSynced: number | null): Account => ({
   status: "signedIn",
@@ -54,8 +58,17 @@ describe("guideStep", () => {
   });
 
   it("offers Contacts once signing in is behind you, while the list is empty", () => {
-    expect(guideStep(view({ signIn: true, import: false }), signedOut)).toBe("import");
-    expect(guideStep(view({ signIn: true, import: false }, [someone]), signedOut)).toBeNull();
+    expect(guideStep(view({ signIn: true, import: false, ready: false }), signedOut)).toBe("import");
+  });
+
+  it("ends on You're set once Contacts is behind you, until it's been seen", () => {
+    expect(guideStep(view({ signIn: true, import: true, ready: false }, [someone]), signedOut)).toBe("ready");
+    expect(guideStep(view(done, [someone]), signedOut)).toBeNull();
+  });
+
+  it("still asks a signed-out user to sign in before You're set", () => {
+    expect(guideStep(view({ signIn: false, import: true, ready: false }, [someone]), signedOut)).toBe("signIn");
+    expect(guideStep(view({ signIn: false, import: true, ready: false }, [someone]), signedIn(1000))).toBe("ready");
   });
 
   it("waits for a signed-in device's first sync before offering Contacts", () => {
@@ -63,15 +76,15 @@ describe("guideStep", () => {
     expect(guideStep(view(fresh), signedIn(1000))).toBe("import");
   });
 
-  it("is over once both steps are", () => {
-    expect(guideStep(view({ signIn: true, import: true }), signedOut)).toBeNull();
+  it("is over once every step is", () => {
+    expect(guideStep(view(done), signedOut)).toBeNull();
   });
 });
 
 describe("WithGuide", () => {
   it("shows the app at once when the guide is done", () => {
     render(
-      <WithGuide view={view({ signIn: true, import: true })} landing="app">
+      <WithGuide view={view(done)} landing="app">
         the app
       </WithGuide>,
     );
@@ -85,6 +98,7 @@ describe("WithGuide", () => {
       </WithGuide>,
     );
     expect(await screen.findByRole("heading", { name: "Welcome to Friendship Reminder" })).toBeTruthy();
+    expect(screen.getByText("Step 1 of 2")).toBeTruthy();
     expect(screen.queryByText("the app")).toBeNull();
   });
 
@@ -109,7 +123,7 @@ describe("WithGuide", () => {
     const notNow = await screen.findByRole("button", { name: "Not now" });
     notNow.focus();
     rerender(
-      <WithGuide view={view({ signIn: true, import: true })} landing="app">
+      <WithGuide view={view(done)} landing="app">
         {app}
       </WithGuide>,
     );
@@ -126,10 +140,135 @@ describe("WithGuide", () => {
     const notNow = await screen.findByRole("button", { name: "Not now" });
     notNow.focus();
     rerender(
-      <WithGuide view={view({ signIn: true, import: false })} landing="app">
+      <WithGuide view={view({ signIn: true, import: false, ready: false })} landing="app">
         {app}
       </WithGuide>,
     );
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Who do you want to keep up with?" }));
+  });
+
+  it("lists the first reminders on You're set, and Done ends the guide", async () => {
+    finishGuide.mockResolvedValue(view(done));
+    render(
+      <WithGuide view={view({ signIn: true, import: true, ready: false }, [someone])} landing="app">
+        the app
+      </WithGuide>,
+    );
+    expect(await screen.findByRole("heading", { name: "You're set" })).toBeTruthy();
+    expect(screen.getByText("Maya Chen")).toBeTruthy();
+    // Not one of the counted pages: it follows only when people were added.
+    expect(screen.queryByText(/^Step \d of/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(finishGuide).toHaveBeenCalledWith("ready");
+  });
+
+  it("on iPhone, offers to turn reminders on, and moves on once iOS has answered", async () => {
+    finishGuide.mockResolvedValue(view(done));
+    const allow = vi.fn(() => Promise.resolve("allowed" as const));
+    const notify = { access: "notAsked" as const, allow, busy: false, error: null, clearError: vi.fn() };
+    render(
+      <WithGuide view={view({ signIn: true, import: true, ready: false }, [someone])} phone notify={notify} landing="app">
+        the app
+      </WithGuide>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on reminders" }));
+    expect(allow).toHaveBeenCalled();
+    await vi.waitFor(() => expect(finishGuide).toHaveBeenCalledWith("ready"));
+  });
+
+  it("stays on You're set when asking iOS failed, with the error shown", async () => {
+    const allow = vi.fn(() => Promise.resolve(null));
+    const notify = { access: "notAsked" as const, allow, busy: false, error: "iOS didn't answer.", clearError: vi.fn() };
+    render(
+      <WithGuide view={view({ signIn: true, import: true, ready: false }, [someone])} phone notify={notify} landing="app">
+        the app
+      </WithGuide>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on reminders" }));
+    await vi.waitFor(() => expect(allow).toHaveBeenCalled());
+    expect(finishGuide).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("iOS didn't answer.");
+  });
+
+  it("puts away the error from asking iOS when Not now moves on, so Today's card doesn't show it", async () => {
+    finishGuide.mockResolvedValue(view(done));
+    const clearError = vi.fn();
+    const notify = { access: "notAsked" as const, allow: vi.fn(), busy: false, error: "iOS didn't answer.", clearError };
+    render(
+      <WithGuide view={view({ signIn: true, import: true, ready: false }, [someone])} phone notify={notify} landing="app">
+        the app
+      </WithGuide>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+    expect(finishGuide).toHaveBeenCalledWith("ready");
+    await vi.waitFor(() => expect(clearError).toHaveBeenCalled());
+  });
+
+  it("keeps the error from asking iOS when Not now couldn't be saved", async () => {
+    finishGuide.mockRejectedValue({ kind: "storage", message: "Couldn't save your changes: disk full" });
+    const clearError = vi.fn();
+    const notify = { access: "notAsked" as const, allow: vi.fn(), busy: false, error: "iOS didn't answer.", clearError };
+    render(
+      <WithGuide view={view({ signIn: true, import: true, ready: false }, [someone])} phone notify={notify} landing="app">
+        the app
+      </WithGuide>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+    expect(await screen.findByText(/disk full/)).toBeTruthy();
+    expect(clearError).not.toHaveBeenCalled();
+  });
+
+  it("leaves an error on the page it came from, not the next one", async () => {
+    finishGuide.mockRejectedValue({ kind: "storage", message: "Couldn't save your changes: disk full" });
+    const { rerender } = render(
+      <WithGuide view={view({ signIn: true, import: false, ready: false })} landing="app">
+        the app
+      </WithGuide>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("disk full");
+    // People added from the picker move the guide on by themselves.
+    rerender(
+      <WithGuide view={view({ signIn: true, import: true, ready: false }, [someone])} landing="app">
+        the app
+      </WithGuide>,
+    );
+    expect(await screen.findByRole("heading", { name: "You're set" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("counts no pages for someone signed in before the guide began, who skips the welcome", async () => {
+    account = signedIn(1000);
+    render(
+      <WithGuide view={view({ signIn: false, import: false, ready: false })} landing="app">
+        the app
+      </WithGuide>,
+    );
+    expect(await screen.findByRole("heading", { name: "Who do you want to keep up with?" })).toBeTruthy();
+    expect(screen.queryByText(/^Step \d of/)).toBeNull();
+  });
+
+  it("counts no pages when there's no account server, as Contacts is the only one then", async () => {
+    account = { status: "unavailable", reason: "" };
+    render(
+      <WithGuide view={view({ signIn: true, import: false, ready: false })} landing="app">
+        the app
+      </WithGuide>,
+    );
+    expect(await screen.findByRole("heading", { name: "Who do you want to keep up with?" })).toBeTruthy();
+    expect(screen.queryByText(/^Step \d of/)).toBeNull();
+  });
+
+  it("on iPhone, holds the reminder buttons, turned off, while the permission is still being read", async () => {
+    const notify = { access: null, allow: vi.fn(), busy: false, error: null, clearError: vi.fn() };
+    render(
+      <WithGuide view={view({ signIn: true, import: true, ready: false }, [someone])} phone notify={notify} landing="app">
+        the app
+      </WithGuide>,
+    );
+    const turnOn = (await screen.findByRole("button", { name: "Turn on reminders" })) as HTMLButtonElement;
+    expect(turnOn.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Not now" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
   });
 });

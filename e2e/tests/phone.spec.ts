@@ -19,7 +19,7 @@ test("Today lists who's due, and Done there moves them on", async ({ page, reque
 test("a person added in People shows up in Today", async ({ page, request }) => {
   await seed(request);
   await page.goto("/phone.html");
-  await expect(page.getByText("Add the people you want to keep up with in People.")).toBeVisible();
+  await expect(page.getByText("Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.")).toBeVisible();
   await page.getByRole("tab", { name: "People" }).click();
   await page.getByRole("button", { name: "Add person" }).click();
   const form = page.getByRole("form", { name: "Add person" });

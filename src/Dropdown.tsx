@@ -1,5 +1,5 @@
 /** The menu bar dropdown: who to reach out to now, who's coming up, and the way to Preferences. */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { api, type Person, type View } from "./api";
 import { Avatar } from "./components/Avatar";
 import { DoneButton } from "./DoneButton";
@@ -47,7 +47,7 @@ function DueRow({
   );
 }
 
-function UpcomingRow({ person, today }: { person: Person; today: string }) {
+export function UpcomingRow({ person, today }: { person: Person; today: string }) {
   return (
     <li className="person-row" data-testid="upcoming-person">
       <Avatar name={person.name} />
@@ -65,7 +65,7 @@ function UpcomingRow({ person, today }: { person: Person; today: string }) {
  * Who to reach out to now and who's coming up: the dropdown's list, and the iPhone's Today tab.
  * `addHint` says where to add people.
  */
-export function ReachOut({ view, addHint }: { view: View; addHint: string }) {
+export function ReachOut({ view, addHint }: { view: View; addHint: ReactNode }) {
   const due = view.people.filter((p) => p.due);
   const upcoming = view.people.filter((p) => !p.due).slice(0, UPCOMING);
 

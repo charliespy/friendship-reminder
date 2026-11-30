@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, errorMessage, type NotificationAccess } from "./api";
+import { api, errorMessage, type NotificationAccess, type View } from "./api";
 
 /**
  * Whether the app may send notifications, read again whenever the app comes back on screen (the
@@ -38,8 +38,11 @@ export function useNotificationAccess() {
     };
   }, []);
 
-  /** Shows iOS's question (the first time) and keeps the answer: busy meanwhile, and the error kept. */
-  const allow = useCallback(async () => {
+  /**
+   * Shows iOS's question (the first time) and keeps the answer: busy meanwhile, and the error kept.
+   * Resolves to the answer, or null when asking failed.
+   */
+  const allow = useCallback(async (): Promise<NotificationAccess | null> => {
     setBusy(true);
     setError(null);
     try {
@@ -47,14 +50,31 @@ export function useNotificationAccess() {
       // The user's answer wins over any read started while iOS was asking.
       ++latest.current;
       setAccess(answer);
+      return answer;
     } catch (e) {
       setError(errorMessage(e));
+      return null;
     } finally {
       setBusy(false);
     }
   }, []);
 
-  return { access, allow, busy, error };
+  /** Puts away what went wrong asking, when the user moves on from where it was shown. */
+  const clearError = useCallback(() => setError(null), []);
+
+  return { access, allow, busy, error, clearError };
 }
 
 export type NotificationAccessState = ReturnType<typeof useNotificationAccess>;
+
+/**
+ * Whether to offer turning reminders on (iOS hasn't been asked yet): only once there's someone to be
+ * reminded about, with reminders on in Settings. Today's card and the guide's last page both ask.
+ */
+export function offersToAsk(view: View, access: NotificationAccessState["access"]): boolean {
+  return access === "notAsked" && view.settings.notifications && view.people.length > 0;
+}
+
+/** What a reminder is, said before iOS asks. */
+export const NOTIFY_TEXT =
+  "Friendship Reminder can send a notification on the morning it's time to reach out to someone. Next, iOS asks whether to allow it.";

@@ -46,15 +46,11 @@ export interface Settings {
   notifications: boolean;
 }
 
-/** The first-run guide's steps that are behind you, on this device. */
-export interface Guide {
-  /** The sign-in page: signed in, or "Not now". */
-  signIn: boolean;
-  /** Adding people from Contacts: added, skipped, or the list already had people. */
-  import: boolean;
-}
-
-export type GuideStep = keyof Guide;
+/**
+ * A step of the first-run guide: the sign-in page, adding people from Contacts, and the last page,
+ * "You're set". The core keeps which are behind you, on this device.
+ */
+export type GuideStep = "signIn" | "import" | "ready";
 
 export interface View {
   today: IsoDate;
@@ -62,7 +58,8 @@ export interface View {
   blocked: Blocked[];
   settings: Settings;
   unreadableFile: string | null;
-  guide: Guide;
+  /** The guide's steps still ahead, in the order they come; empty once the guide is over. */
+  guideLeft: GuideStep[];
 }
 
 /** A card in the address book, as the picker shows it. */

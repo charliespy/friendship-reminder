@@ -60,7 +60,7 @@ export async function openPreferences(page: Page, tab?: "People" | "Blocked date
 
 /** Starts as a brand-new install: empty data, and the first-run guide not done. */
 export async function seedNewUser(request: APIRequestContext) {
-  const fresh = { version: 3, guide: { signIn: false, import: false } };
+  const fresh = { version: 3, guide: { signIn: false, import: false, ready: false } };
   expect((await request.post(`${server}/__test/reset`, { data: fresh, headers: JSON_HEADERS })).ok()).toBeTruthy();
   await setToday(request, TODAY);
 }

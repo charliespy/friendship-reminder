@@ -27,8 +27,9 @@ pub struct View {
     pub settings: Settings,
     /// When the data file couldn't be read at launch: where it was moved, so the UI can say so.
     pub unreadable_file: Option<String>,
-    /// The first-run guide's steps that are behind you, on this device.
-    pub guide: Guide,
+    /// The guide's steps still ahead, in the order they come; empty once the guide is over (the app
+    /// shows itself then).
+    pub guide_left: Vec<GuideStep>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -99,11 +100,25 @@ struct PeopleArgs {
 }
 
 /// A step of the first-run guide.
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum GuideStep {
+pub enum GuideStep {
     SignIn,
     Import,
+    Ready,
+}
+
+/// The guide's steps not behind you yet, in order.
+fn guide_left(g: &Guide) -> Vec<GuideStep> {
+    [
+        (g.sign_in, GuideStep::SignIn),
+        (g.import, GuideStep::Import),
+        (g.ready, GuideStep::Ready),
+    ]
+    .into_iter()
+    .filter(|(done, _)| !done)
+    .map(|(_, step)| step)
+    .collect()
 }
 
 #[derive(Deserialize)]
@@ -243,10 +258,16 @@ pub struct App {
 impl App {
     /// Loads the data from `store` (see [`Store::load`] for what happens to a file it can't read).
     pub fn open(store: Store) -> io::Result<App> {
-        let (data, unreadable_file) = match store.load()? {
+        let (mut data, unreadable_file) = match store.load()? {
             Loaded::MovedAside(d, aside) => (d, Some(aside)),
             loaded => (loaded.into_data(), None),
         };
+        // People in a saved list weren't just added: past Contacts and "You're set" (see
+        // `settle_guide`). And "You're set" sums up what was just added: still open when the app
+        // quit, it's behind you now, or it would stand in the way of the app weeks later. Both are
+        // saved with the next change.
+        data.settle_guide();
+        data.guide.ready |= data.guide.import;
         Ok(App {
             store,
             data,
@@ -290,7 +311,7 @@ impl App {
             people,
             blocked: self.data.blocked.clone(),
             settings: self.data.settings.clone(),
-            guide: self.data.guide,
+            guide_left: guide_left(&self.data.guide),
             unreadable_file: self.unreadable_file.as_ref().map(|p| {
                 // Shown in the app, where it may end up in a screenshot for a bug report.
                 crate::hide_home(&p.display().to_string(), crate::home_dir().as_deref())
@@ -349,6 +370,9 @@ impl App {
                 match p.step {
                     GuideStep::SignIn => d.guide.sign_in = true,
                     GuideStep::Import => d.guide.import = true,
+                    // Only after Contacts: sent early (a stale window), it would hide the page
+                    // that follows adding people.
+                    GuideStep::Ready => d.guide.ready |= d.guide.import,
                 }
             }
             "update_person" => {

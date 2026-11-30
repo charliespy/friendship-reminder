@@ -1,5 +1,5 @@
 import { expect, test, type Route } from "@playwright/test";
-import { SAMPLE, openCard, openPreferences, seed, seedNewUser, setContactsAccess } from "./helpers";
+import { SAMPLE, openCard, openPreferences, seed, seedNewUser, setContactsAccess, setNotificationAccess } from "./helpers";
 
 test("a new user signs in or not, then picks people from Contacts", async ({ page, request }) => {
   await seedNewUser(request);
@@ -10,7 +10,7 @@ test("a new user signs in or not, then picks people from Contacts", async ({ pag
 
   await expect(page.getByRole("heading", { name: "Who do you want to keep up with?" })).toBeVisible();
   // The app says why it wants Contacts before the system asks.
-  await expect(page.getByText("Add people from your Contacts")).toBeVisible();
+  await expect(page.getByText("Reads only what it needs")).toBeVisible();
   await expect(page.getByLabel("Search contacts")).toHaveCount(0);
   await page.getByRole("button", { name: "Continue" }).click();
   const add = page.getByRole("button", { name: /^Add/ });
@@ -28,6 +28,13 @@ test("a new user signs in or not, then picks people from Contacts", async ({ pag
   await page.getByLabel("How often for Kofi Mensah").selectOption({ label: "Quarterly" });
   await expect(add).toHaveText("Add 2 people");
   await add.click();
+
+  // The last page: who the first reminders are for, soonest first.
+  await expect(page.getByRole("heading", { name: "You're set" })).toBeVisible();
+  const first = page.getByTestId("upcoming-person");
+  await expect(first).toHaveCount(2);
+  await expect(first.first()).toContainText("Chloé Martin");
+  await page.getByRole("button", { name: "Done" }).click();
 
   const rows = page.getByTestId("person-row");
   await expect(rows).toHaveCount(2);
@@ -113,6 +120,10 @@ test("on iPhone, people shared in Apple's sheet go straight to how often", async
   await expect(picker.getByLabel("Search contacts")).toBeVisible();
   await expect(picker.getByLabel("How often for Elif Yılmaz")).toHaveValue("90");
   await page.getByRole("button", { name: "Add 3 people" }).click();
+  // Notifications are allowed already: You're set just says who's first.
+  await expect(page.getByRole("heading", { name: "You're set" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn on reminders" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Done" }).click();
 
   await page.getByRole("tab", { name: /People/ }).click();
   const rows = page.getByTestId("person-row");
@@ -153,6 +164,54 @@ test("with only some contacts shared, people shared in Settings go straight to h
   await expect(picker.getByRole("button", { name: "Share more contacts…" })).toBeVisible();
 });
 
+test("on iPhone, You're set turns reminders on, and iOS asks then", async ({ page, request }) => {
+  await seedNewUser(request);
+  await setContactsAccess(request, "allowed");
+  await setNotificationAccess(request, "notAsked");
+  await page.goto("/phone.html");
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("checkbox", { name: "Ana Torres" }).check();
+  await page.getByRole("button", { name: "Add 1 person" }).click();
+
+  await expect(page.getByRole("heading", { name: "You're set" })).toBeVisible();
+  await expect(page.getByText(/Next, iOS asks whether to allow it/)).toBeVisible();
+  await page.getByRole("button", { name: "Turn on reminders" }).click();
+  // Allowed: the guide is over, and Today has no card asking again.
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get reminded on the day" })).toHaveCount(0);
+  await expect(page.getByTestId("upcoming-person")).toContainText("Ana Torres");
+});
+
+test("on iPhone, Not now on You're set leaves Today's card to ask later", async ({ page, request }) => {
+  await seedNewUser(request);
+  await setContactsAccess(request, "allowed");
+  await setNotificationAccess(request, "notAsked");
+  await page.goto("/phone.html");
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("checkbox", { name: "Ana Torres" }).check();
+  await page.getByRole("button", { name: "Add 1 person" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(page.getByRole("heading", { name: "Get reminded on the day" })).toBeVisible();
+  // Done once: the last page doesn't come back.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "You're set" })).toHaveCount(0);
+});
+
+test("after Skip, the empty screens offer ways to add someone", async ({ page, request }) => {
+  await seedNewUser(request);
+  await page.goto("/phone.html");
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Add people" }).click();
+  await expect(page.getByText("Nobody yet")).toBeVisible();
+  await page.getByRole("button", { name: "Add by name" }).click();
+  await expect(page.getByRole("form", { name: "Add person" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Add from Contacts" }).click();
+  await expect(page.getByRole("region", { name: "Contacts" })).toBeVisible();
+});
+
 test("on iPhone the guide fills the screen, without the tab bar", async ({ page, request }) => {
   await seedNewUser(request);
   await page.goto("/phone.html");
@@ -186,6 +245,8 @@ test("when the guide closes, focus goes to the screen now showing", async ({ pag
   await page.getByRole("checkbox", { name: "Ana Torres" }).check();
   await page.getByRole("checkbox", { name: "Chloé Martin" }).check();
   await press("Add 2 people");
+  await expect(page.getByRole("heading", { name: "You're set" })).toBeFocused();
+  await press("Done");
   await expect(page.getByTestId("person-row")).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Add person" })).toBeFocused();
 

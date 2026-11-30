@@ -1051,6 +1051,12 @@ button.done-option:disabled {
   color: var(--accent);
 }
 
+/* No hover on a touch screen: iOS would leave it stuck on the button after a tap. */
+.phone .btn-quiet:hover:not(:disabled) {
+  background: transparent;
+  color: var(--accent);
+}
+
 .phone .btn-quiet:active:not(:disabled) {
   background: var(--control);
 }
@@ -1651,6 +1657,163 @@ html.in-browser #root {
 .guide-phone .guide-button {
   max-width: none;
   min-height: 50px;
+}
+
+/* Where the guide is: a small dot per counted page over the page, the current one in the label colour. */
+.guide-progress {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin: 0 0 var(--space-5);
+}
+
+.guide-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--separator-strong);
+}
+
+.guide-dot[data-current] {
+  background: var(--label);
+}
+
+/*
+ * "How it works" on the welcome, and what the app does with Contacts: a group of rows, each a line
+ * symbol in an accent-tinted square, a bold line, and a grey line under it, like iOS's welcome pages.
+ */
+.guide-how {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto var(--space-5);
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.guide-how li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.guide-how strong {
+  display: block;
+  font-weight: 600;
+}
+
+.guide-how span:not(.line-symbol) {
+  display: block;
+  color: var(--label-2);
+}
+
+.line-symbol {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.line-symbol svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+/* The line over the guide's buttons: what signing in (or the next system question) is about. */
+.guide-actions .guide-note {
+  margin: 0 auto var(--space-2);
+  padding: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.guide-actions .form-actions {
+  justify-content: center;
+  width: 100%;
+  max-width: 320px;
+}
+
+.guide-actions .error {
+  margin: var(--space-2) 0 0;
+}
+
+/* You're set: the first reminders, as Today lists them. */
+.guide-first {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto var(--space-5);
+  text-align: left;
+}
+
+.guide-first .section-label {
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-1);
+}
+
+.guide-first .list {
+  margin: 0;
+}
+
+/* The contact list's rule, under the search field. */
+.picker-rule {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-1);
+}
+
+/* Empty People and Today: the ways to add someone, under the text. */
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+
+.empty-action {
+  display: flex;
+  margin: var(--space-4) auto 0;
+}
+
+/* On iPhone, the guide's buttons sit at the bottom of the screen, as in iOS's own setup pages. */
+.guide-phone .guide-body {
+  align-items: stretch;
+}
+
+.guide-phone .guide-step {
+  justify-content: flex-start;
+}
+
+.guide-phone .guide-step > .guide-actions,
+.guide-phone .picker-explain-guide > .guide-actions {
+  margin-top: auto;
+  padding-top: var(--space-5);
+}
+
+.guide-phone .picker-explain-guide {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.guide-phone .guide-actions .btn {
+  width: 100%;
+  min-height: 50px;
+}
+
+.guide-phone .guide-how {
+  max-width: none;
 }
 
 /* Add person › Import from Contacts, at the top of the form. */
