@@ -63,7 +63,8 @@ export function Phone() {
   const due = view?.people.filter((p) => p.due).length ?? 0;
   // A link from a contact card: the People tab, at that person.
   const shown = useShownPerson(() => setTab("people"));
-  // iOS asks about notifications only when the user turns reminders on (Today's card, or Settings).
+  // iOS asks about notifications only when the user turns reminders on (the guide's last page, Today's
+  // card, or Settings).
   const notify = useNotificationAccess();
 
   // Each tab keeps its own place: the page scrolls as a whole, so leaving a tab saves how far down
