@@ -6,7 +6,7 @@ const addPerson = vi.fn<(p: unknown) => Promise<View>>();
 const updatePerson = vi.fn<(p: unknown) => Promise<View>>();
 const deletePeople = vi.fn<(ids: number[]) => Promise<View>>();
 const markDone = vi.fn<(id: number) => Promise<View>>();
-const undoDone = vi.fn<(id: number, done: string, before: Person) => Promise<View>>();
+const undoDone = vi.fn<(id: number) => Promise<View>>();
 
 vi.mock("./api", async (orig) => ({
   ...(await orig<typeof import("./api")>()),
@@ -15,7 +15,7 @@ vi.mock("./api", async (orig) => ({
     updatePerson: (p: unknown) => updatePerson(p),
     deletePeople: (ids: number[]) => deletePeople(ids),
     markDone: (id: number) => markDone(id),
-    undoDone: (id: number, done: string, before: Person) => undoDone(id, done, before),
+    undoDone: (id: number) => undoDone(id),
     listContacts: () => Promise.resolve({ status: "notAsked" }),
   },
 }));
@@ -29,6 +29,7 @@ function person(p: Partial<Person>): Person {
     suggestedEarlier: null,
     suggestedToday: false,
     earliestDone: "2026-01-01",
+    anotherDay: "2026-01-01",
     id: 1,
     name: "Maya Chen",
     frequencyDays: 30,
@@ -66,9 +67,14 @@ function view(people: Person[]): View {
     today: TODAY,
     people,
     blocked: [],
-    settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
+    settings: {
+      dayToggle: "weekendsOnly",
+      customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+      notifications: true,
+    },
     unreadableFile: null,
     guideLeft: [],
+    notifyLater: 0,
   };
 }
 
@@ -197,7 +203,13 @@ describe("PeoplePane", () => {
     button("Mark Maya Chen as done").focus();
     await doneToday("Maya Chen");
     // Done today: the list re-sorts and Maya moves to the end, which drops focus.
-    const done = { ...MAYA, lastConnected: TODAY, due: false, nextTarget: "2026-12-19", notificationDate: "2026-12-14" };
+    const done = {
+      ...MAYA,
+      lastConnected: TODAY,
+      due: false,
+      nextTarget: "2026-12-19",
+      notificationDate: "2026-12-14",
+    };
     rerender(<PeoplePane view={view([THEO, LENA, done])} />);
     expect(document.activeElement).toBe(button("Mark Maya Chen as done"));
   });
@@ -211,7 +223,13 @@ describe("PeoplePane", () => {
     fireEvent.change(question.getByLabelText("Another day"), { target: { value: "2026-11-14" } });
     await click(question.getByRole("button", { name: "Done" }));
     expect(markDone).toHaveBeenCalledWith(1);
-    const done = { ...MAYA, lastConnected: "2026-11-14", due: false, nextTarget: "2026-12-19", notificationDate: "2026-12-14" };
+    const done = {
+      ...MAYA,
+      lastConnected: "2026-11-14",
+      due: false,
+      nextTarget: "2026-12-19",
+      notificationDate: "2026-12-14",
+    };
     rerender(<PeoplePane view={view([THEO, LENA, done])} />);
     expect(document.activeElement).toBe(button("Mark Maya Chen as done"));
   });
@@ -499,7 +517,11 @@ describe("PeoplePane", () => {
   });
 
   it("shows an error under the field it is about", async () => {
-    updatePerson.mockRejectedValue({ kind: "invalid", message: "Pick a date between 1900 and today.", field: "lastConnected" });
+    updatePerson.mockRejectedValue({
+      kind: "invalid",
+      message: "Pick a date between 1900 and today.",
+      field: "lastConnected",
+    });
     render(<PeoplePane view={view([MAYA, THEO])} />);
     await click(button("Edit Theo Marsh"));
     fireEvent.change(screen.getByLabelText("Last in touch"), { target: { value: "1850-01-01" } });
@@ -519,12 +541,15 @@ describe("PeoplePane", () => {
     render(<PeoplePane view={view([missed, missedNoDay, MAYA, THEO])} />);
     const [ana, jonah, maya, theo] = screen.getAllByTestId("person-row") as HTMLElement[];
     const meta = (row: HTMLElement) => row.querySelector(".person-meta")!;
-    expect(meta(ana!).textContent).toBe("Monthly · Missed Sat, Nov 14 · next Sat, Nov 21");
+    // The Mac's line, and the iPhone's without weekdays (styles.css shows one of the two).
+    const long = (row: HTMLElement) => `Monthly · ${meta(row).querySelector(".meta-long")!.textContent}`;
+    expect(long(ana!)).toBe("Monthly · Missed Sat, Nov 14 · next Sat, Nov 21");
+    expect(meta(ana!).querySelector(".meta-short")!.textContent).toBe("Missed Nov 14 · next Nov 21");
     expect(meta(ana!).getAttribute("title")).toBe("Monthly · Missed Sat, Nov 14 · next Sat, Nov 21");
     // Only the missed day is orange.
-    expect(meta(ana!).querySelector(".missed")!.textContent).toBe("Missed Sat, Nov 14");
+    expect(meta(ana!).querySelector(".meta-long .missed")!.textContent).toBe("Missed Sat, Nov 14");
     expect(within(ana!).getByText("Missed", { selector: ".tag" })).toBeTruthy();
-    expect(meta(jonah!).textContent).toBe("Monthly · Missed · next Sat, Nov 21");
+    expect(long(jonah!)).toBe("Monthly · Missed · next Sat, Nov 21");
     expect(meta(maya!).textContent).toBe("Monthly · Aim for Sat, Nov 21");
     expect(within(maya!).getByText("Due", { selector: ".tag" })).toBeTruthy();
     expect(meta(theo!).textContent).toBe("Quarterly · in 6 weeks · Mon, Dec 28");
@@ -552,7 +577,7 @@ describe("PeoplePane", () => {
     const status = screen.getByRole("status");
     expect(status.textContent).toContain("Marked Maya Chen as done");
     await click(within(status).getByRole("button", { name: "Undo" }));
-    expect(undoDone).toHaveBeenCalledWith(1, TODAY, MAYA);
+    expect(undoDone).toHaveBeenCalledWith(1);
     expect(screen.queryByTestId("undo-bar")).toBeNull();
   });
 });

@@ -44,18 +44,6 @@ fn add(app: &mut App, name: &str, last: &str) -> u64 {
         .id
 }
 
-/// The person as the UI has them, from the view: what it sends back to undo a Done.
-fn shown(app: &App, id: u64) -> Value {
-    let view = serde_json::to_value(app.view(today())).unwrap();
-    view["people"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|p| p["id"] == id)
-        .unwrap()
-        .clone()
-}
-
 /// The fields of a person a Done changes, and its undo must put back.
 fn schedule(p: &Person) -> impl PartialEq + std::fmt::Debug {
     (
@@ -69,20 +57,9 @@ fn schedule(p: &Person) -> impl PartialEq + std::fmt::Debug {
     )
 }
 
-fn undo_args(id: u64, done: &str, before: &Value) -> Value {
-    json!({
-        "id": id,
-        "done": done,
-        "previous": {
-            "lastConnected": before["lastConnected"],
-            "frequencyDays": before["frequencyDays"],
-            "nextTarget": before["nextTarget"],
-            "notificationDate": before["notificationDate"],
-            "overdue": before["overdue"],
-            "missedTarget": before.get("missedTarget").cloned().unwrap_or(Value::Null),
-            "notifiedFor": before["notifiedFor"],
-        }
-    })
+/// The core keeps what each Done changed, so the UI only says who.
+fn undo_args(id: u64) -> Value {
+    json!({ "id": id })
 }
 
 #[test]
@@ -96,18 +73,12 @@ fn undoing_a_done_puts_a_missed_person_back_exactly() {
     assert!(before.overdue);
     assert!(before.missed_target.is_some());
     assert!(before.notified_for.is_some());
-    let shown_before = shown(&app, id);
 
     app.call("mark_done", json!({"id": id, "on": "2026-08-16"}), today())
         .unwrap();
     assert!(!app.data().person(id).unwrap().overdue);
 
-    app.call(
-        "undo_done",
-        undo_args(id, "2026-08-16", &shown_before),
-        today(),
-    )
-    .unwrap();
+    app.call("undo_done", undo_args(id), today()).unwrap();
     let after = app.data().person(id).unwrap();
     assert_eq!(schedule(after), schedule(&before));
     // Undone, the reminder they were notified for isn't sent again.
@@ -119,14 +90,8 @@ fn undoing_a_done_puts_someone_not_yet_due_back_exactly() {
     let mut app = app("upcoming");
     let id = add(&mut app, "Ada", "2026-08-10");
     let before = app.data().person(id).unwrap().clone();
-    let shown_before = shown(&app, id);
     app.call("mark_done", json!({"id": id}), today()).unwrap();
-    app.call(
-        "undo_done",
-        undo_args(id, "2026-08-19", &shown_before),
-        today(),
-    )
-    .unwrap();
+    app.call("undo_done", undo_args(id), today()).unwrap();
     assert_eq!(schedule(app.data().person(id).unwrap()), schedule(&before));
 }
 
@@ -134,7 +99,6 @@ fn undoing_a_done_puts_someone_not_yet_due_back_exactly() {
 fn a_done_changed_since_cant_be_undone() {
     let mut app = app("changed");
     let id = add(&mut app, "Ada", "2026-07-01");
-    let shown_before = shown(&app, id);
     app.call("mark_done", json!({"id": id}), today()).unwrap();
     // Edited on another window meanwhile: a different last time in touch.
     app.call(
@@ -144,13 +108,7 @@ fn a_done_changed_since_cant_be_undone() {
     )
     .unwrap();
     let now = app.data().person(id).unwrap().clone();
-    let err = app
-        .call(
-            "undo_done",
-            undo_args(id, "2026-08-19", &shown_before),
-            today(),
-        )
-        .unwrap_err();
+    let err = app.call("undo_done", undo_args(id), today()).unwrap_err();
     assert_eq!(err.kind, ErrorKind::Invalid);
     assert_eq!(
         err.message,
@@ -160,13 +118,7 @@ fn a_done_changed_since_cant_be_undone() {
     // Someone deleted meanwhile.
     app.call("delete_people", json!({"ids": [id]}), today())
         .unwrap();
-    let err = app
-        .call(
-            "undo_done",
-            undo_args(id, "2026-08-18", &shown_before),
-            today(),
-        )
-        .unwrap_err();
+    let err = app.call("undo_done", undo_args(id), today()).unwrap_err();
     assert_eq!(err.message, "That person isn't in your list any more.");
 }
 
@@ -178,17 +130,11 @@ fn an_undone_done_syncs_like_any_edit() {
     app.sync_pushed(&sent).unwrap();
     let synced = app.data().person(id).unwrap().clone();
     assert!(!app.has_unsynced());
-    let shown_before = shown(&app, id);
     app.call("mark_done", json!({"id": id}), today()).unwrap();
     // The Done went up before the undo.
     let sent = app.sync_start(OWNER).unwrap();
     app.sync_pushed(&sent).unwrap();
-    app.call(
-        "undo_done",
-        undo_args(id, "2026-08-19", &shown_before),
-        today(),
-    )
-    .unwrap();
+    app.call("undo_done", undo_args(id), today()).unwrap();
     assert!(app.has_unsynced());
     let up = app.sync_start(OWNER).unwrap();
     assert_eq!(up.people.len(), 1);
@@ -270,4 +216,42 @@ fn errors_say_which_field_they_are_about() {
     // Errors about no field in particular leave it out.
     let err = app.call("rm_rf", json!({}), today()).unwrap_err();
     assert!(serde_json::to_value(&err).unwrap().get("field").is_none());
+}
+
+#[test]
+fn undo_puts_back_what_the_core_had_not_what_a_window_showed() {
+    let mut app = app("stale");
+    let id = add(&mut app, "Ada", "2026-07-01");
+    app.tick(today()).unwrap();
+    let before = app.data().person(id).unwrap().clone();
+    app.call("mark_done", json!({"id": id}), today()).unwrap();
+    // The UI sends no schedule of its own: anything more than the id is refused.
+    let err = app
+        .call(
+            "undo_done",
+            json!({"id": id, "previous": {"nextTarget": "2030-01-01"}}),
+            today(),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, ErrorKind::BadCall);
+    app.call("undo_done", undo_args(id), today()).unwrap();
+    assert_eq!(schedule(app.data().person(id).unwrap()), schedule(&before));
+}
+
+#[test]
+fn only_the_latest_done_can_be_undone_and_only_once() {
+    let mut app = app("latest");
+    let id = add(&mut app, "Ada", "2026-07-01");
+    // Nothing to take back yet.
+    let err = app.call("undo_done", undo_args(id), today()).unwrap_err();
+    assert_eq!(err.message, "That can't be undone.");
+    app.call("mark_done", json!({"id": id, "on": "2026-08-16"}), today())
+        .unwrap();
+    let between = app.data().person(id).unwrap().clone();
+    app.call("mark_done", json!({"id": id}), today()).unwrap();
+    app.call("undo_done", undo_args(id), today()).unwrap();
+    // Back to just after the first Done, not before it.
+    assert_eq!(schedule(app.data().person(id).unwrap()), schedule(&between));
+    let err = app.call("undo_done", undo_args(id), today()).unwrap_err();
+    assert_eq!(err.message, "That can't be undone.");
 }

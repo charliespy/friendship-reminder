@@ -331,7 +331,7 @@ pub async fn open_contacts_settings(app: AppHandle) -> Result<ContactList, ApiEr
         list(&app, &store, access, None)
     })
     .await
-    .map_err(|e| storage_error(e.to_string()))?
+    .map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?
 }
 
 /// Adds the people picked in Contacts, then writes the app's link onto the card of each one added.

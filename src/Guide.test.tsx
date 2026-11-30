@@ -28,6 +28,7 @@ function view(guide: Steps, people: Person[] = []): View {
     settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
     unreadableFile: null,
     guideLeft: (["signIn", "import", "ready"] as const).filter((step) => !guide[step]),
+    notifyLater: 0,
   };
 }
 

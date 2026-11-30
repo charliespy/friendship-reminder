@@ -1,14 +1,6 @@
 /** Preferences › People: add, edit, mark done and delete the people Friendship Reminder reminds you about. */
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
-import { api, errorField, type IsoDate, type Person, type View } from "./api";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { api, type IsoDate, type Person, type View } from "./api";
 import { Avatar } from "./components/Avatar";
 import { UndoProvider } from "./components/UndoBar";
 import { ContactPicker, matches } from "./ContactPicker";
@@ -16,6 +8,7 @@ import { DoneButton } from "./DoneButton";
 import { whenParts } from "./date";
 import { FREQUENCIES, frequencyLabel } from "./format";
 import type { Shown } from "./useShownPerson";
+import { useFieldErrors } from "./useFieldErrors";
 import { useAction } from "./useView";
 
 interface Draft {
@@ -25,8 +18,7 @@ interface Draft {
 }
 
 /** The form's fields, named as the commands' arguments (what an error's `field` says). */
-type FormField = "name" | "frequencyDays" | "lastConnected";
-const FORM_FIELDS: readonly string[] = ["name", "frequencyDays", "lastConnected"];
+const FORM_FIELDS = ["name", "frequencyDays", "lastConnected"] as const;
 
 /** From this many people on, a search field filters the list. */
 const SEARCH_FROM = 13;
@@ -57,12 +49,11 @@ function PersonForm({
   const [opened] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const { run, busy, error, setError } = useAction();
-  // The field the error is about, when the core says (it shows under that field).
-  const [errorFor, setErrorFor] = useState<FormField | null>(null);
+  // Under the field the error is about, when the core says.
+  const errors = useFieldErrors(FORM_FIELDS, error);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const id = useId();
   const headingId = `${id}-heading`;
-  const errorId = `${id}-error`;
   // A save can finish after the form was closed another way (e.g. Edit on someone else); then
   // there's nothing left to close, and no focus to send back.
   const mounted = useRef(true);
@@ -85,8 +76,7 @@ function PersonForm({
       try {
         await onSubmit({ ...draft, name: draft.name.trim() }, opened);
       } catch (err) {
-        const field = errorField(err);
-        setErrorFor(field && FORM_FIELDS.includes(field) ? (field as FormField) : null);
+        errors.note(err);
         throw err;
       }
     });
@@ -96,16 +86,6 @@ function PersonForm({
     setDraft({ ...draft, ...d });
     if (error && !busy) setError(null);
   };
-  /** The error under `field`, and what its input needs to point at it. */
-  const fieldError = (field: FormField) => (error && errorFor === field ? error : null);
-  const describe = (field: FormField) =>
-    fieldError(field) ? { "aria-invalid": true, "aria-describedby": errorId } : {};
-  const errorLine = (text: string | null): ReactNode =>
-    text && (
-      <p className="error" role="alert" id={errorId}>
-        {text}
-      </p>
-    );
   return (
     <form
       ref={formRef}
@@ -139,10 +119,10 @@ function PersonForm({
               autoFocus
               onChange={(e) => change({ name: e.target.value })}
               placeholder="Who do you want to keep up with?"
-              {...describe("name")}
+              {...errors.describe("name")}
             />
           </label>
-          {errorLine(fieldError("name"))}
+          {errors.under("name")}
         </div>
         <div className="field-wrap">
           <label className="field">
@@ -151,7 +131,7 @@ function PersonForm({
               className="input"
               value={draft.frequencyDays}
               onChange={(e) => change({ frequencyDays: Number(e.target.value) })}
-              {...describe("frequencyDays")}
+              {...errors.describe("frequencyDays")}
             >
               {FREQUENCIES.map((f) => (
                 <option key={f.days} value={f.days}>
@@ -160,7 +140,7 @@ function PersonForm({
               ))}
             </select>
           </label>
-          {errorLine(fieldError("frequencyDays"))}
+          {errors.under("frequencyDays")}
         </div>
         <div className="field-wrap">
           <label className="field">
@@ -172,13 +152,13 @@ function PersonForm({
               max={today}
               min="1900-01-01"
               onChange={(e) => change({ lastConnected: e.target.value })}
-              {...describe("lastConnected")}
+              {...errors.describe("lastConnected")}
             />
           </label>
-          {errorLine(fieldError("lastConnected"))}
+          {errors.under("lastConnected")}
         </div>
       </div>
-      {errorFor === null && errorLine(error)}
+      {errors.rest}
       {confirmingDelete ? (
         <div className="form-actions confirm-actions" role="group" aria-label={`Delete ${opened.name}`}>
           <span className="confirm-text">
@@ -206,7 +186,11 @@ function PersonForm({
           <button type="button" className="btn btn-quiet" onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !draft.name.trim() || !draft.lastConnected}>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={busy || !draft.name.trim() || !draft.lastConnected}
+          >
             {submitLabel}
           </button>
         </div>
@@ -218,8 +202,17 @@ function PersonForm({
 /** What a row says about the person: the frequency, then when to reach out (only "Missed…" in orange). */
 function PersonText({ person, today }: { person: Person; today: string }) {
   const { missed, rest } = whenParts(person, today);
+  // iPhone shows a missed row's days without their weekdays (styles.css), so the line fits.
+  const short = whenParts(person, today, true);
   const frequency = frequencyLabel(person.frequencyDays);
   const full = [frequency, missed, rest].filter(Boolean).join(" · ");
+  const when = (m: string | null, r: string) => (
+    <>
+      {m && <span className="missed">{m}</span>}
+      {m && " · "}
+      {r}
+    </>
+  );
   return (
     <div className="person-text">
       <div className="person-name">
@@ -228,9 +221,15 @@ function PersonText({ person, today }: { person: Person; today: string }) {
           (person.overdue ? <span className="tag tag-missed">Missed</span> : <span className="tag tag-due">Due</span>)}
       </div>
       <div className="person-meta" title={full}>
-        {frequency} · {missed && <span className="missed">{missed}</span>}
-        {missed && " · "}
-        {rest}
+        {frequency} ·{" "}
+        {short.missed === missed && short.rest === rest ? (
+          when(missed, rest)
+        ) : (
+          <>
+            <span className="meta-long">{when(missed, rest)}</span>
+            <span className="meta-short">{when(short.missed, short.rest)}</span>
+          </>
+        )}
       </div>
     </div>
   );
@@ -272,12 +271,7 @@ function PersonRow({
   if (selecting) classes.push("is-selecting");
   if (selecting && selected) classes.push("is-selected");
   return (
-    <li
-      className={classes.join(" ")}
-      data-testid="person-row"
-      data-person-id={person.id}
-      data-overdue={person.overdue}
-    >
+    <li className={classes.join(" ")} data-testid="person-row" data-person-id={person.id} data-overdue={person.overdue}>
       {selecting ? (
         <label className="people-select">
           <input
@@ -320,15 +314,7 @@ export function PeoplePane(props: { view: View; shown?: Shown | null; focusAdd?:
   );
 }
 
-function People({
-  view,
-  shown = null,
-  focusAdd = 0,
-}: {
-  view: View;
-  shown?: Shown | null;
-  focusAdd?: number;
-}) {
+function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Shown | null; focusAdd?: number }) {
   const [adding, setAdding] = useState(false);
   // The picker in place of the form: from Add person's "Add from Contacts" (Cancel goes back to
   // the form), or straight from the empty list's "Add from Contacts" (Cancel goes back to the list).
@@ -650,7 +636,8 @@ function People({
                 onDoneStart={(on) => (returnFocus.current = { done: p.id, on, before: view, finished: false })}
                 onDoneEnd={(ok) => {
                   const target = returnFocus.current;
-                  if (typeof target !== "object" || target === null || !("done" in target) || target.done !== p.id) return;
+                  if (typeof target !== "object" || target === null || !("done" in target) || target.done !== p.id)
+                    return;
                   if (ok) {
                     target.finished = true;
                     setDoneFinished((n) => n + 1);
@@ -682,10 +669,8 @@ function People({
           {confirming ? (
             <>
               <span className="confirm-text">
-                <strong>
-                  Delete {chosen.length === 1 ? "1 person" : `${chosen.length} people`}?
-                </strong>{" "}
-                This can't be undone.
+                <strong>Delete {chosen.length === 1 ? "1 person" : `${chosen.length} people`}?</strong> This can't be
+                undone.
               </span>
               <button className="btn btn-quiet btn-sm" autoFocus onClick={() => setConfirming(false)}>
                 Cancel
@@ -696,7 +681,11 @@ function People({
             </>
           ) : (
             <>
-              <button className="btn btn-quiet btn-sm" disabled={people.length === 0} onClick={() => selectAll(!allChosen)}>
+              <button
+                className="btn btn-quiet btn-sm"
+                disabled={people.length === 0}
+                onClick={() => selectAll(!allChosen)}
+              >
                 {allChosen ? "Deselect all" : "Select all"}
               </button>
               <button
@@ -708,7 +697,11 @@ function People({
               </button>
             </>
           )}
-          {del.error && <p className="error" role="alert">{del.error}</p>}
+          {del.error && (
+            <p className="error" role="alert">
+              {del.error}
+            </p>
+          )}
         </div>
       )}
     </section>

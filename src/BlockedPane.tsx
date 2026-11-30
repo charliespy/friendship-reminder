@@ -1,13 +1,13 @@
 /** Preferences › Blocked dates: trips and busy stretches where no reminder should land. */
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { api, errorField, type Blocked, type View } from "./api";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { api, type Blocked, type View } from "./api";
 import { UndoProvider, useOfferUndo } from "./components/UndoBar";
 import { formatRange } from "./date";
+import { useFieldErrors } from "./useFieldErrors";
 import { useAction } from "./useView";
 
 /** The fields of the form, named as add_blocked's arguments (what an error's `field` says). */
-type BlockedField = "label" | "start" | "end";
-const BLOCKED_FIELDS: readonly string[] = ["label", "start", "end"];
+const BLOCKED_FIELDS = ["label", "start", "end"] as const;
 
 /** Finds a range's row again after Undo brings it back (with a new id): by its dates and label. */
 function rangeKey(b: { start: string; end: string; label: string }) {
@@ -36,10 +36,8 @@ function BlockedDates({ view }: { view: View }) {
   }, [view.today]);
   const remove = useAction();
   const offerUndo = useOfferUndo();
-  // The field an add error is about, when the core says (it shows under that field).
-  const [errorFor, setErrorFor] = useState<BlockedField | null>(null);
-  const id = useId();
-  const errorId = `${id}-error`;
+  // An add error shows under the field it is about, when the core says.
+  const errors = useFieldErrors(BLOCKED_FIELDS, add.error);
 
   // Remove takes away its row, and the focused button with it. Focus then goes to the Remove button
   // of the range that took its place (or the one before it, if it was the last), or to the form's
@@ -88,8 +86,7 @@ function BlockedDates({ view }: { view: View }) {
       try {
         await api.addBlocked({ start, end, label: label.trim() });
       } catch (err) {
-        const field = errorField(err);
-        setErrorFor(field && BLOCKED_FIELDS.includes(field) ? (field as BlockedField) : null);
+        errors.note(err);
         throw err;
       }
     });
@@ -101,16 +98,6 @@ function BlockedDates({ view }: { view: View }) {
       touched.current = false;
     }
   };
-
-  const fieldError = (field: BlockedField) => (add.error && errorFor === field ? add.error : null);
-  const describe = (field: BlockedField) =>
-    fieldError(field) ? { "aria-invalid": true, "aria-describedby": errorId } : {};
-  const errorLine = (text: string | null) =>
-    text && (
-      <p className="error" role="alert" id={errorId}>
-        {text}
-      </p>
-    );
 
   return (
     <section aria-labelledby="blocked-title">
@@ -133,10 +120,10 @@ function BlockedDates({ view }: { view: View }) {
                 maxLength={100}
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder="Trip, busy week…"
-                {...describe("label")}
+                {...errors.describe("label")}
               />
             </label>
-            {errorLine(fieldError("label"))}
+            {errors.under("label")}
           </div>
           <div className="field-wrap">
             <label className="field">
@@ -152,10 +139,10 @@ function BlockedDates({ view }: { view: View }) {
                   setStart(e.target.value);
                   if (e.target.value > end) setEnd(e.target.value);
                 }}
-                {...describe("start")}
+                {...errors.describe("start")}
               />
             </label>
-            {errorLine(fieldError("start"))}
+            {errors.under("start")}
           </div>
           <div className="field-wrap">
             <label className="field">
@@ -167,16 +154,16 @@ function BlockedDates({ view }: { view: View }) {
                 min={start}
                 max="2200-12-31"
                 onChange={(e) => ((touched.current = true), setEnd(e.target.value))}
-                {...describe("end")}
+                {...errors.describe("end")}
               />
             </label>
-            {errorLine(fieldError("end"))}
+            {errors.under("end")}
           </div>
           <button type="submit" className="btn btn-primary blocked-submit" disabled={add.busy || !start || !end}>
             Block dates
           </button>
         </div>
-        {errorFor === null && errorLine(add.error)}
+        {errors.rest}
       </form>
 
       {remove.error && (

@@ -26,6 +26,7 @@ function person(p: Partial<Person> = {}): Person {
     suggestedEarlier: null,
     suggestedToday: false,
     earliestDone: "2026-10-20",
+    anotherDay: "2026-11-24",
     ...p,
   };
 }
@@ -42,8 +43,7 @@ async function ask(p: Person) {
   return within(screen.getByRole("dialog", { name: "When were you in touch with Maya Chen?" }));
 }
 
-const names = (d: ReturnType<typeof within>) =>
-  d.getAllByRole("button").map((b: HTMLElement) => b.textContent);
+const names = (d: ReturnType<typeof within>) => d.getAllByRole("button").map((b: HTMLElement) => b.textContent);
 
 describe("DoneButton", () => {
   beforeEach(() => {
@@ -76,11 +76,7 @@ describe("DoneButton", () => {
 
   it("says so when today is the day suggested, without a second answer for it", async () => {
     const d = await ask(person({ nextTarget: TODAY, suggestedToday: true }));
-    expect(names(d)).toEqual([
-      "TodayWed, Nov 25 · the day suggested",
-      "Another day…Pick it on a calendar.",
-      "Cancel",
-    ]);
+    expect(names(d)).toEqual(["TodayWed, Nov 25 · the day suggested", "Another day…Pick it on a calendar.", "Cancel"]);
   });
 
   it("takes another day from the calendar, no later than today", async () => {
@@ -142,25 +138,23 @@ describe("DoneButton", () => {
     expect(onWindow).not.toHaveBeenCalled();
   });
 
-  it("starts Another day on yesterday, or on the day suggested, never before the last time", async () => {
+  it("starts Another day on the day the core gives (the day suggested, else yesterday)", async () => {
     let d = await ask(person());
     await click(d.getByRole("button", { name: /^Another day/ }));
     expect((d.getByLabelText("Another day") as HTMLInputElement).value).toBe("2026-11-24");
     cleanup();
-    d = await ask(person({ suggestedEarlier: "2026-11-21" }));
+    d = await ask(person({ suggestedEarlier: "2026-11-21", anotherDay: "2026-11-21" }));
     await click(d.getByRole("button", { name: /^Another day/ }));
     expect((d.getByLabelText("Another day") as HTMLInputElement).value).toBe("2026-11-21");
-    cleanup();
-    d = await ask(person({ lastConnected: TODAY, earliestDone: TODAY }));
-    await click(d.getByRole("button", { name: /^Another day/ }));
-    expect((d.getByLabelText("Another day") as HTMLInputElement).value).toBe(TODAY);
   });
 
   it("on iPhone, puts focus on the question, so VoiceOver reads it first", async () => {
     document.documentElement.classList.add("phone-app");
     try {
       await ask(person());
-      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "When were you in touch with Maya Chen?" }));
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "When were you in touch with Maya Chen?" }),
+      );
     } finally {
       document.documentElement.classList.remove("phone-app");
     }

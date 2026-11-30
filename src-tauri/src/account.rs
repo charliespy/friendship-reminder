@@ -180,7 +180,11 @@ pub fn session_for_sync(app: &AppHandle, force: bool) -> Result<Option<Session>,
         return Ok(Some(session));
     }
     let refreshed = client.refresh(&session.refresh_token, now());
-    let failure = refreshed.as_ref().err().map(|e| e.to_string());
+    // The account's own words go to the log; the user gets the plain sentence.
+    let failure = refreshed.as_ref().err().map(|e| {
+        eprintln!("friends: couldn't renew the session: {e:?}");
+        e.to_string()
+    });
     let finished = account.state().finish_restore(generation, refreshed, save);
     match finished {
         Ok(Some(unwanted)) => end_on_server(client, unwanted),

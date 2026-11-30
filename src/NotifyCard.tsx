@@ -5,29 +5,9 @@
  * (on this iPhone), leaving it to Settings.
  */
 import { useState } from "react";
-import type { View } from "./api";
+import { api, type View } from "./api";
 import { useFocusWhenGone } from "./useFocusWhenGone";
 import { NOTIFY_TEXT, offersToAsk, type NotificationAccessState } from "./useNotificationAccess";
-
-/** Where this iPhone keeps how many times "Not now" was pressed. */
-const LATER_KEY = "notify-card-not-now";
-
-/** How many times "Not now" was pressed on this iPhone (0 when it can't be read). */
-function laterCount(): number {
-  try {
-    return Number(localStorage.getItem(LATER_KEY)) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-function countLater() {
-  try {
-    localStorage.setItem(LATER_KEY, String(laterCount() + 1));
-  } catch {
-    // Not kept: the card comes back next time, as before.
-  }
-}
 
 /** `afterClose`: where focus goes when the card goes away with its focused button. */
 export function NotifyCard({
@@ -39,13 +19,15 @@ export function NotifyCard({
   notify: NotificationAccessState;
   afterClose: () => HTMLElement | null;
 }) {
-  // Hidden for now, or for good after a second "Not now".
-  const [later, setLater] = useState(() => laterCount() >= 2);
-  const shown = !later && offersToAsk(view, notify.access);
+  // Hidden for now, or for good after a second "Not now" (the core counts them, on this device).
+  const [later, setLater] = useState(false);
+  const shown = !later && view.notifyLater < 2 && offersToAsk(view, notify.access);
   const focus = useFocusWhenGone(shown, afterClose);
   const notNow = () => {
-    countLater();
     setLater(true);
+    api.notifyLater().catch(() => {
+      // Not counted: the card comes back next time, which is harmless.
+    });
   };
   if (!shown) return null;
   return (

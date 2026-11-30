@@ -4,6 +4,7 @@
 //! code the app runs. Every command answers with the whole [`View`], so the UI never has to work out a
 //! schedule itself.
 
+use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
 
@@ -30,6 +31,8 @@ pub struct View {
     /// The guide's steps still ahead, in the order they come; empty once the guide is over (the app
     /// shows itself then).
     pub guide_left: Vec<GuideStep>,
+    /// How many times "Not now" was pressed on the offer to turn on notifications, on this device.
+    pub notify_later: u8,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -46,6 +49,9 @@ pub struct PersonView {
     pub suggested_today: bool,
     /// The earliest day Done takes (see `Person::earliest_done`).
     pub earliest_done: NaiveDate,
+    /// The day Done's "Another day" starts on: the day suggested when it went by, else yesterday
+    /// (today has its own answer), never before `earliest_done`.
+    pub another_day: NaiveDate,
 }
 
 /// Why a command failed, with a message fit to show the user.
@@ -185,9 +191,6 @@ struct DoneArgs {
 #[serde(deny_unknown_fields)]
 struct UndoDoneArgs {
     id: u64,
-    /// The day the Done being taken back recorded.
-    done: NaiveDate,
-    previous: BeforeDone,
 }
 
 #[derive(Deserialize)]
@@ -263,6 +266,9 @@ pub struct App {
     unreadable_file: Option<PathBuf>,
     /// The time now, in milliseconds since 1970, to stamp changes with (see [`crate::sync`]).
     clock: fn() -> i64,
+    /// Each person's latest Done in this run of the app: the day it recorded and the schedule before
+    /// it, for `undo_done`. Not saved: Undo is offered for a few seconds only.
+    last_done: HashMap<u64, (NaiveDate, BeforeDone)>,
 }
 
 impl App {
@@ -283,6 +289,7 @@ impl App {
             data,
             unreadable_file,
             clock: crate::now_ms,
+            last_done: HashMap::new(),
         })
     }
 
@@ -301,12 +308,20 @@ impl App {
             .people
             .iter()
             .map(|p| (p, p.suggested_day(today)))
-            .map(|(p, suggested)| PersonView {
-                person: p.clone(),
-                due: p.is_due(today),
-                suggested_earlier: suggested.filter(|d| *d < today),
-                suggested_today: suggested == Some(today),
-                earliest_done: p.earliest_done(today),
+            .map(|(p, suggested)| {
+                let suggested_earlier = suggested.filter(|d| *d < today);
+                let earliest_done = p.earliest_done(today);
+                let yesterday = today.pred_opt().unwrap_or(today);
+                PersonView {
+                    person: p.clone(),
+                    due: p.is_due(today),
+                    suggested_earlier,
+                    suggested_today: suggested == Some(today),
+                    earliest_done,
+                    another_day: suggested_earlier
+                        .unwrap_or(yesterday)
+                        .clamp(earliest_done.min(today), today),
+                }
             })
             .collect();
         people.sort_by_cached_key(|p| {
@@ -322,6 +337,7 @@ impl App {
             blocked: self.data.blocked.clone(),
             settings: self.data.settings.clone(),
             guide_left: guide_left(&self.data.guide),
+            notify_later: self.data.guide.notify_later,
             unreadable_file: self.unreadable_file.as_ref().map(|p| {
                 // Shown in the app, where it may end up in a screenshot for a bug report.
                 crate::hide_home(&p.display().to_string(), crate::home_dir().as_deref())
@@ -381,6 +397,10 @@ impl App {
                 d.add_people(&p.people, p.last_connected, today)
                     .map_err(invalid)?;
             }
+            "notify_later" => {
+                args::<serde_json::Map<String, Value>>(cmd, a)?;
+                d.guide.notify_later = d.guide.notify_later.saturating_add(1);
+            }
             "finish_guide" => {
                 let p: GuideArgs = args(cmd, a)?;
                 match p.step {
@@ -407,12 +427,22 @@ impl App {
             }
             "mark_done" => {
                 let p: DoneArgs = args(cmd, a)?;
+                let before = d.person(p.id).map(BeforeDone::from);
                 d.mark_done(p.id, p.on, today).map_err(invalid)?;
+                if let (Some(before), Some(now)) = (before, d.person(p.id)) {
+                    self.last_done.insert(p.id, (now.last_connected, before));
+                }
             }
             "undo_done" => {
                 let p: UndoDoneArgs = args(cmd, a)?;
-                d.undo_done(p.id, p.done, &p.previous, today)
-                    .map_err(invalid)?;
+                let Some((done, before)) = self.last_done.get(&p.id) else {
+                    return Err(invalid(crate::model::Invalid {
+                        message: "That can't be undone.".into(),
+                        field: None,
+                    }));
+                };
+                d.undo_done(p.id, *done, before, today).map_err(invalid)?;
+                self.last_done.remove(&p.id);
             }
             "add_blocked" => {
                 let p: BlockedArgs = args(cmd, a)?;

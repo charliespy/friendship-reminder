@@ -73,16 +73,18 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 
   const undo = async () => {
     if (!offer) return;
+    const taken = offer.key;
     const hadFocus = bar.current?.contains(document.activeElement) ?? false;
     setBusy(true);
     setError(null);
     try {
       await offer.undo();
-      setOffer(null);
+      // Only this offer's line goes: a change made while the undo ran keeps its own.
+      setOffer((o) => (o?.key === taken ? null : o));
       setHeld(false);
       if (hadFocus && offer.focus) focusWhenShown(offer.focus);
     } catch (e) {
-      setError(errorMessage(e));
+      if (seq.current === taken) setError(errorMessage(e));
     } finally {
       setBusy(false);
     }

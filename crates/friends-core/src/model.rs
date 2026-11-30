@@ -86,6 +86,14 @@ pub struct Guide {
     /// existed has it behind it.
     #[serde(default = "yes")]
     pub ready: bool,
+    /// How many times "Not now" was pressed on the iPhone's offer to turn on notifications: after
+    /// the second, the offer stays away (Settings still has the switch).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub notify_later: u8,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 impl Guide {
@@ -100,6 +108,7 @@ impl Guide {
             sign_in: true,
             import: true,
             ready: true,
+            notify_later: 0,
         }
     }
 }
@@ -244,6 +253,7 @@ impl Default for Data {
                 sign_in: false,
                 import: false,
                 ready: false,
+                notify_later: 0,
             },
         }
     }
@@ -294,20 +304,31 @@ fn invalid_field<T>(field: Field, msg: impl Into<String>) -> Result<T, Invalid> 
     })
 }
 
-/// A person's schedule as it was before a Done, as the view showed it: what [`Data::undo_done`]
-/// puts back.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// A person's schedule as it was just before a Done: what [`Data::undo_done`] puts back. The core
+/// keeps it itself (see `App`), so an undo never rests on a window's copy of the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BeforeDone {
     pub last_connected: NaiveDate,
     pub frequency_days: u32,
     pub next_target: NaiveDate,
     pub notification_date: NaiveDate,
     pub overdue: bool,
-    #[serde(default)]
     pub missed_target: Option<NaiveDate>,
-    #[serde(default)]
     pub notified_for: Option<NaiveDate>,
+}
+
+impl From<&Person> for BeforeDone {
+    fn from(p: &Person) -> Self {
+        BeforeDone {
+            last_connected: p.last_connected,
+            frequency_days: p.frequency_days,
+            next_target: p.next_target,
+            notification_date: p.notification_date,
+            overdue: p.overdue,
+            missed_target: p.missed_target,
+            notified_for: p.notified_for,
+        }
+    }
 }
 
 /// Trims a name or label and squeezes runs of spaces into one.

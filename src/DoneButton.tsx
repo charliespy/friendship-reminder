@@ -3,17 +3,10 @@
  * be today (you met on the Saturday, and only opened Friendship Reminder on Monday), and the next target counts
  * from it.
  */
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type Ref,
-} from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { api, type IsoDate, type Person } from "./api";
 import { useOfferUndo } from "./components/UndoBar";
-import { addDays, formatDay } from "./date";
+import { formatDay } from "./date";
 import { useAction } from "./useView";
 
 /** The iPhone app (its entry marks the page). */
@@ -55,17 +48,10 @@ export function DoneButton({
 
   const suggestedEarlier = person.suggestedEarlier;
 
-  // "Another day" starts on the day suggested when there is one, else yesterday (today has its own
-  // answer), never before the last time in touch.
-  const otherDay = () => {
-    const guess = suggestedEarlier ?? addDays(today, -1);
-    return guess < person.earliestDone ? person.earliestDone : guess > today ? today : guess;
-  };
-
   const open = () => {
     setError(null);
     setPicking(false);
-    setDay(otherDay());
+    setDay(person.anotherDay);
     setShown(true);
   };
   useLayoutEffect(() => {
@@ -97,8 +83,6 @@ export function DoneButton({
   };
 
   const done = async (on: IsoDate) => {
-    // The person as they were, for Undo.
-    const before = person;
     onStart?.(on);
     const ok = await run(() =>
       // Always the day shown: the app's own today may have moved on past midnight.
@@ -108,7 +92,7 @@ export function DoneButton({
       close();
       offerUndo?.({
         message: `Marked ${person.name} as done`,
-        undo: () => api.undoDone(person.id, on, before),
+        undo: () => api.undoDone(person.id),
         focus: `[data-done-for="${person.id}"]`,
       });
     }
@@ -160,22 +144,12 @@ export function DoneButton({
             </h2>
             <div className="done-options">
               {suggestedEarlier && (
-                <button
-                  className="done-option"
-                  disabled={busy}
-                  onClick={() => done(suggestedEarlier)}
-                >
+                <button className="done-option" disabled={busy} onClick={() => done(suggestedEarlier)}>
                   <span className="choice-title">On the day suggested</span>
-                  <span className="choice-text">
-                    {formatDay(suggestedEarlier, today)}
-                  </span>
+                  <span className="choice-text">{formatDay(suggestedEarlier, today)}</span>
                 </button>
               )}
-              <button
-                className="done-option"
-                disabled={busy}
-                onClick={() => done(today)}
-              >
+              <button className="done-option" disabled={busy} onClick={() => done(today)}>
                 <span className="choice-title">Today</span>
                 <span className="choice-text">
                   {formatDay(today, today)}
@@ -205,21 +179,13 @@ export function DoneButton({
                       autoFocus
                       onChange={(e) => setDay(e.target.value)}
                     />
-                    <button
-                      type="submit"
-                      className="btn btn-primary"
-                      disabled={busy || !day}
-                    >
+                    <button type="submit" className="btn btn-primary" disabled={busy || !day}>
                       Done
                     </button>
                   </div>
                 </form>
               ) : (
-                <button
-                  className="done-option"
-                  disabled={busy}
-                  onClick={() => setPicking(true)}
-                >
+                <button className="done-option" disabled={busy} onClick={() => setPicking(true)}>
                   <span className="choice-title">Another day…</span>
                   <span className="choice-text">Pick it on a calendar.</span>
                 </button>
@@ -230,11 +196,7 @@ export function DoneButton({
                 {error}
               </p>
             )}
-            <button
-              className="btn btn-quiet done-cancel"
-              disabled={busy}
-              onClick={close}
-            >
+            <button className="btn btn-quiet done-cancel" disabled={busy} onClick={close}>
               Cancel
             </button>
           </div>

@@ -600,3 +600,18 @@ fn who_was_just_chosen_depends_on_how_the_list_was_reached() {
         Chosen::Nobody
     );
 }
+
+#[test]
+fn the_notifications_card_s_not_now_is_counted_on_this_device_and_kept() {
+    let (mut app, path) = app("notify-later");
+    let later =
+        |v: &friends_core::api::View| serde_json::to_value(v).unwrap()["notifyLater"].clone();
+    let view = app.call("get_view", json!({}), today()).unwrap();
+    assert_eq!(later(&view), 0);
+    app.call("notify_later", json!({}), today()).unwrap();
+    let view = app.call("notify_later", json!({}), today()).unwrap();
+    assert_eq!(later(&view), 2);
+    // Kept in the saved file, so the card stays away after the app restarts.
+    let app = App::open(Store::new(&path)).unwrap();
+    assert_eq!(later(&app.view(today())), 2);
+}

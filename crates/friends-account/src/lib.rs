@@ -172,9 +172,13 @@ impl std::fmt::Display for AuthError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             // The account's own words are in the Debug form, for the log.
-            AuthError::Rejected(_) | AuthError::Refused(_) => {
+            AuthError::Rejected(_) => {
                 f.write_str("Sign in with Apple didn't go through. Try signing in again.")
             }
+            // Not the session's fault (it is kept): signing in again wouldn't help.
+            AuthError::Refused(_) => f.write_str(
+                "The Friendship Reminder account turned the request down. Try again later.",
+            ),
             AuthError::Unreachable(_) => f.write_str(
                 "Couldn't reach the Friendship Reminder account. Check your internet connection.",
             ),

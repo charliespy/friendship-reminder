@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { NotificationAccess, Person, View } from "./api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, type NotificationAccess, type Person, type View } from "./api";
 import { NotifyCard } from "./NotifyCard";
 import type { NotificationAccessState } from "./useNotificationAccess";
 
-function view(people: Person[], notifications = true): View {
+function view(people: Person[], notifications = true, notifyLater = 0): View {
   return {
     today: "2026-11-18",
     people,
@@ -12,6 +12,7 @@ function view(people: Person[], notifications = true): View {
     settings: { dayToggle: "weekendsOnly", customDays: ["sat", "sun"], notifications },
     unreadableFile: null,
     guideLeft: [],
+    notifyLater,
   };
 }
 
@@ -28,9 +29,12 @@ function renderCard(v: View, n: NotificationAccessState) {
 
 const title = () => screen.queryByRole("heading", { name: "Get a notification on the day" });
 
+beforeEach(() => {
+  vi.spyOn(api, "notifyLater").mockResolvedValue(view([]));
+});
+
 afterEach(() => {
   cleanup();
-  localStorage.clear();
   allow.mockReset();
 });
 
@@ -74,14 +78,13 @@ describe("NotifyCard", () => {
     expect(title()).toBeTruthy();
   });
 
-  it("stays away for good after the second Not now", () => {
-    const first = renderCard(view([someone]), notify());
+  it("has the core count each Not now, and stays away for good once it counted two", () => {
+    const later = vi.spyOn(api, "notifyLater").mockResolvedValue(view([someone], true, 1));
+    renderCard(view([someone], true, 1), notify());
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
-    first.unmount();
-    const second = renderCard(view([someone]), notify());
-    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
-    second.unmount();
-    renderCard(view([someone]), notify());
+    expect(later).toHaveBeenCalledTimes(1);
+    cleanup();
+    renderCard(view([someone], true, 2), notify());
     expect(title()).toBeNull();
   });
 

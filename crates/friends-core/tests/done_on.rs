@@ -377,3 +377,39 @@ fn after_weeks_away_the_order_of_blocked_ranges_does_not_change_the_plan() {
     assert_eq!(plan_with(&ranges), expected);
     assert_eq!(plan_with(&reversed), expected);
 }
+
+#[test]
+fn done_s_another_day_starts_on_the_day_suggested_else_yesterday_never_before_the_last_time() {
+    let dir = std::env::temp_dir().join(format!("friends-another-day-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = App::open(Store::new(dir.join("friends.json"))).unwrap();
+    let sunday = date(2026, 8, 23);
+    let add = |app: &mut App, name: &str, last: &str| {
+        app.call(
+            "add_person",
+            json!({"name": name, "frequencyDays": 30, "lastConnected": last}),
+            sunday,
+        )
+        .unwrap()
+    };
+    // Saturday's target went by yesterday: Another day starts there.
+    add(&mut app, "Ada", "2026-07-22");
+    // Not due: yesterday.
+    add(&mut app, "Bea", "2026-08-10");
+    // In touch today already: never before the last time.
+    let view = add(&mut app, "Cy", "2026-08-23");
+    let json = serde_json::to_value(&view).unwrap();
+    let another = |name: &str| {
+        json["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == name)
+            .unwrap()["anotherDay"]
+            .clone()
+    };
+    assert_eq!(another("Ada"), "2026-08-22");
+    assert_eq!(another("Bea"), "2026-08-22");
+    assert_eq!(another("Cy"), "2026-08-23");
+}

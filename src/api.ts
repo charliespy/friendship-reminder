@@ -30,10 +30,8 @@ export interface Person {
   suggestedToday: boolean;
   /** The earliest day Done takes. */
   earliestDone: IsoDate;
-  /** While missed: the target that went by (left out otherwise). */
-  missedTarget?: IsoDate | null;
-  /** The reminder day a notification already went out for. */
-  notifiedFor?: IsoDate | null;
+  /** The day Done's "Another day" starts on: the day suggested when it went by, else yesterday. */
+  anotherDay: IsoDate;
 }
 
 export interface Blocked {
@@ -64,6 +62,8 @@ export interface View {
   unreadableFile: string | null;
   /** The guide's steps still ahead, in the order they come; empty once the guide is over. */
   guideLeft: GuideStep[];
+  /** How many times "Not now" was pressed on the offer to turn on notifications, on this device. */
+  notifyLater: number;
 }
 
 /** A card in the address book, as the picker shows it. */
@@ -157,24 +157,8 @@ export const api = {
   deletePeople: (ids: number[]) => call("delete_people", { ids }),
   /** `on` is the day you were in touch; today when left out. */
   markDone: (id: number, on?: IsoDate) => call("mark_done", on ? { id, on } : { id }),
-  /**
-   * Takes back a Done that recorded `done`: the person goes back to `before` (as the view showed them
-   * before the Done). Refused when they changed since.
-   */
-  undoDone: (id: number, done: IsoDate, before: Person) =>
-    call("undo_done", {
-      id,
-      done,
-      previous: {
-        lastConnected: before.lastConnected,
-        frequencyDays: before.frequencyDays,
-        nextTarget: before.nextTarget,
-        notificationDate: before.notificationDate,
-        overdue: before.overdue,
-        missedTarget: before.missedTarget ?? null,
-        notifiedFor: before.notifiedFor ?? null,
-      },
-    }),
+  /** Takes back the person's latest Done: the core puts back the schedule it had before. Refused when they changed since. */
+  undoDone: (id: number) => call("undo_done", { id }),
   addBlocked: (b: { start: IsoDate; end: IsoDate; label: string }) => call("add_blocked", b),
   deleteBlocked: (id: number) => call("delete_blocked", { id }),
   /** The day setting, with the days for Custom day saved in the same change when given. */
@@ -183,6 +167,8 @@ export const api = {
   setNotifications: (on: boolean) => call("set_notifications", { on }),
   /** A step of the first-run guide is behind you (done or skipped). */
   finishGuide: (step: GuideStep) => call("finish_guide", { step }),
+  /** "Not now" on the offer to turn on notifications: after the second, it stays away. */
+  notifyLater: () => call("notify_later"),
   /** The cards in Contacts. Asks for access only when `ask` (after the app explained why). */
   listContacts: (ask: boolean) => invoke<ContactList>("list_contacts", { ask }),
   /**

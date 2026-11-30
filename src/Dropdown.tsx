@@ -4,36 +4,27 @@ import { api, type Person, type View } from "./api";
 import { Avatar } from "./components/Avatar";
 import { UndoProvider } from "./components/UndoBar";
 import { DoneButton } from "./DoneButton";
-import { aimDay, formatDay, parseIso, relativeDay } from "./date";
+import { formatDay, whenParts } from "./date";
 import { useView } from "./useView";
 
 /** How many upcoming people the dropdown lists. */
 const UPCOMING = 5;
 
 /** "Nov 14": the day without its weekday, for narrow screens (with the year when not this year's). */
-function shortDay(iso: string, today: string): string {
-  const date = parseIso(iso);
-  const sameYear = date.getFullYear() === parseIso(today).getFullYear();
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
-}
-
 /**
  * "Aim for Sat, Nov 21", or once a day went by without Done, "Missed Sat, Nov 14 · next Sat, Nov 21":
  * the missed day is the one Done's "On the day suggested" answer names. `short` leaves out the
  * weekdays of a missed row ("Missed Nov 14 · next Nov 21"), to fit beside Done on iPhone.
  */
 export function dueLine(p: Person, today: string, short = false): string {
-  if (!p.overdue) return `Aim for ${aimDay(p.nextTarget, today)}`;
-  const day = (iso: string) => (short ? shortDay(iso, today) : formatDay(iso, today));
-  const missed = p.suggestedEarlier ? `Missed ${day(p.suggestedEarlier)}` : "Missed";
-  // The next day can be today (missed last weekend, and today is this one's Saturday).
-  return `${missed} · ${p.nextTarget <= today ? "aim for today" : `next ${day(p.nextTarget)}`}`;
+  const { missed, rest } = whenParts(p, today, short);
+  return missed ? `${missed} · ${rest}` : rest;
 }
 
 /** "In 4 weeks · Mon, Dec 14": when the reminder comes (the "Coming up" heading says what it is). */
 export function upcomingLine(p: Person, today: string): string {
-  const when = relativeDay(p.notificationDate, today);
-  return `${when.charAt(0).toUpperCase()}${when.slice(1)} · ${formatDay(p.notificationDate, today)}`;
+  const { rest } = whenParts(p, today);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
 function DueRow({
@@ -313,14 +304,27 @@ function useFitHeight(main: RefObject<HTMLElement | null>) {
     };
     fit();
     if (typeof ResizeObserver === "undefined") return;
+    // Rows come and go (a Done, the Undo line): watch whatever is there now, and fit again.
     const watch = new ResizeObserver(fit);
-    for (const el of root.querySelectorAll(
-      ".dropdown-header, .dropdown-body > *, .dropdown-section > *, .dropdown-footer",
-    )) {
-      watch.observe(el);
-    }
-    return () => watch.disconnect();
-  });
+    const watchAll = () => {
+      watch.disconnect();
+      for (const el of root.querySelectorAll(
+        ".dropdown-header, .dropdown-body > *, .dropdown-section > *, .undo-region, .dropdown-footer",
+      )) {
+        watch.observe(el);
+      }
+    };
+    watchAll();
+    const changes = new MutationObserver(() => {
+      watchAll();
+      fit();
+    });
+    changes.observe(root, { childList: true, subtree: true });
+    return () => {
+      watch.disconnect();
+      changes.disconnect();
+    };
+  }, [main]);
 }
 
 export function Dropdown() {

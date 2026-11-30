@@ -30,6 +30,7 @@ function person(p: Partial<Person>): Person {
     suggestedEarlier: null,
     suggestedToday: false,
     earliestDone: "2026-01-01",
+    anotherDay: "2026-01-01",
     id: 1,
     name: "Ada",
     frequencyDays: 30,
@@ -50,6 +51,7 @@ function view(people: Person[]): View {
     settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
     unreadableFile: null,
     guideLeft: [],
+    notifyLater: 0,
   };
 }
 
