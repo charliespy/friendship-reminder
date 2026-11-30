@@ -1,8 +1,9 @@
-//! Adding people from Contacts, on the Mac and the iPhone: reads the names on the cards, and writes
-//! the app's link onto the card of each person added (the rules are in `friends_core::contacts`).
+//! Adding people from Contacts, on the Mac and the iPhone: reads the names and web addresses on the
+//! cards, and writes the app's link onto the card of each person added (the rules are in
+//! `friends_core::contacts`).
 //!
-//! The app reads only names and the web addresses on a card (where its own link goes), and writes
-//! only that one link.
+//! The app reads only names and the web addresses on a card (to find its own link there, and so spot
+//! people already in the list), and writes only that one link.
 
 use std::cell::RefCell;
 use std::ptr::NonNull;

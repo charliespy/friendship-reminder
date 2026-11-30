@@ -154,7 +154,7 @@ enum Notifications {
 const SHARED_FIRST: [&str; 3] = ["card-02", "card-05", "card-09"];
 const SHARED_MORE: [&str; 2] = ["card-11", "card-12"];
 
-/// A made-up address book: (card id, name). The app reads only names.
+/// A made-up address book: (card id, name). The web addresses on each card are in `Dev::card_links`.
 const ADDRESS_BOOK: [(&str, &str); 12] = [
     ("card-01", "Ana Torres"),
     ("card-02", "Ben Okafor"),

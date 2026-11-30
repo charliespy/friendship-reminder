@@ -214,6 +214,10 @@ describe("ContactPicker access", () => {
     listContacts.mockImplementationOnce(() => Promise.resolve({ status: "notAsked" }));
     renderPicker();
     expect(await screen.findByText("Add people from your Contacts")).toBeTruthy();
+    // What it reads: names, and the web addresses on a card, as in SECURITY.md.
+    expect(
+      screen.getByText(/reads only names, and the web addresses on a card to spot people already in your list\./),
+    ).toBeTruthy();
     expect(listContacts).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));

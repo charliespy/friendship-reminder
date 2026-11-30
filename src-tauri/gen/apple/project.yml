@@ -55,7 +55,7 @@ targets:
           - CFBundleURLName: io.github.charliespy.friends
             CFBundleURLSchemes: [io.github.charliespy.friends]
         # What iOS shows when the app asks for Contacts (Add person › Import from Contacts).
-        NSContactsUsageDescription: "Friendship Reminder shows your contacts' names so you can pick who to add, and adds a link back to the app on the cards of the people you add."
+        NSContactsUsageDescription: "Friendship Reminder shows your contacts' names so you can pick who to add, reads the web addresses on a card to spot people already in your list, and adds a link back to the app on the cards of the people you add."
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
         UISupportedInterfaceOrientations:

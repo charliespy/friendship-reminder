@@ -1,7 +1,8 @@
 /**
  * Picking people from Contacts: search the cards, tick one or several, pick how often for each, and
  * add them.
- * Used from Add person and from the first-run guide. The app reads only names (see SECURITY.md).
+ * Used from Add person and from the first-run guide. The app reads only names, and the web addresses on a
+ * card to spot people already in the list (see SECURITY.md).
  *
  * - Before Apple asks for access the first time, the picker says why the app wants it.
  * - People chosen in Apple's own sheets (sharing only some contacts, on iPhone) were picked there
@@ -239,8 +240,8 @@ export function ContactPicker({
         <div className="picker-message picker-explain">
           <strong>Add people from your Contacts</strong>
           <p className="muted">
-            Friendship Reminder reads only names. On the card of each person you add, it puts a link back to them in the
-            app.
+            Friendship Reminder reads only names, and the web addresses on a card to spot people already in your list.
+            On the card of each person you add, it puts a link back to them in the app.
           </p>
           <p className="muted">{asks}</p>
         </div>
