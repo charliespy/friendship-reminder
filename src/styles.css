@@ -968,11 +968,16 @@ button.done-option:disabled {
   --raise: none;
   --group-edge: none;
 
-  --text-xs: 13px;
-  --text-sm: 15px;
-  --text-md: 17px;
-  --text-lg: 20px;
-  --text-xl: 34px;
+  /*
+   * Text follows the iPhone's text size (Dynamic Type): the root is iOS's body size (17 pt by
+   * default, see .dynamic-type below) and every size is a share of it, as iOS's text styles are.
+   */
+  --text-xs: 0.765rem; /* 13 */
+  --text-sm: 0.882rem; /* 15 */
+  --text-md: 1rem; /* 17 */
+  --text-lg: 1.176rem; /* 20 */
+  --text-xl: 2rem; /* 34 */
+  --tabbar: 50px;
 
   --radius-sm: 8px;
   --radius-md: 10px;
@@ -981,9 +986,17 @@ button.done-option:disabled {
   --row: 56px;
   --disc: 36px;
 
+  font-size: 17px;
   line-height: 1.3;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
+}
+
+/* In the app (not the browser preview): the body size the user picked in iOS Settings. */
+:root.phone-app.dynamic-type {
+  font: -apple-system-body;
+  font-family: var(--font);
+  line-height: 1.3;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1042,9 +1055,17 @@ button.done-option:disabled {
 }
 
 .phone .btn-sm {
+  position: relative;
   min-height: 32px;
   padding: 0 var(--space-3);
   border-radius: 999px;
+}
+
+/* The pill stays 32 points tall; a finger gets the 44 that iOS asks for. */
+.phone .btn-sm::after {
+  position: absolute;
+  inset: -6px 0;
+  content: "";
 }
 
 .phone .btn-quiet {
@@ -1066,8 +1087,23 @@ button.done-option:disabled {
   overflow: visible;
 }
 
-.phone .dropdown-section + .dropdown-section {
+.phone .dropdown-section + .dropdown-section,
+.phone .notify-card + .dropdown-section {
   margin-top: var(--space-5);
+}
+
+/* With large text, the card's buttons stack, Turn on on top. */
+.phone .notify-card .form-actions {
+  flex-wrap: wrap-reverse;
+}
+
+.phone .notify-card .form-actions .btn {
+  flex: 1 1 auto;
+}
+
+/* Today's notifications card, between "Reach out now" and "Coming up". */
+.phone .dropdown-section + .notify-card {
+  margin: var(--space-5) 0 0;
 }
 
 .phone .section-label {
@@ -1215,7 +1251,8 @@ button.done-option:disabled {
 
 .phone .input {
   width: 100%;
-  height: 44px;
+  height: auto;
+  min-height: 44px;
   padding: 0 var(--space-3);
   font-size: var(--text-md);
 }
@@ -1376,7 +1413,7 @@ button.done-option:disabled {
 .tabbar [role="tablist"] {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  height: 50px;
+  height: var(--tabbar);
 }
 
 .tabbar-item {
@@ -1681,7 +1718,7 @@ html.in-browser #root {
 }
 
 .guide-phone .guide-step h1 {
-  font-size: 28px;
+  font-size: 1.647rem; /* 28 */
   letter-spacing: 0;
 }
 
@@ -1989,6 +2026,25 @@ html.in-browser #root {
   margin-top: var(--space-3);
 }
 
+/* Cancel (or Skip) and Add, under the footer's text. */
+.picker-bar {
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.picker-bar .picker-actions {
+  margin-top: 0;
+}
+
+.picker-footer:has(+ .picker-bar) {
+  padding-bottom: var(--space-3);
+}
+
+/* Leaving with people ticked: the question over its two answers. */
+.picker-leave p {
+  margin: 0 0 var(--space-2);
+  font-weight: 600;
+}
+
 .picker > .picker-actions {
   margin: 0;
   padding: 0 var(--space-4) var(--space-4);
@@ -2003,12 +2059,27 @@ html.in-browser #root {
   overflow: clip;
 }
 
-/* The list scrolls with the page; how often and Add stay at the bottom of the screen. */
-.phone .picker-footer {
+/*
+ * The list scrolls with the page; Cancel and Add stay at the bottom of the screen, over the tab
+ * bar (or the home indicator, in the guide, which has no tab bar).
+ */
+.phone .picker-bar {
   position: sticky;
+  bottom: calc(var(--tabbar) + 0.5px + env(safe-area-inset-bottom));
+  padding-top: var(--space-3);
+  border-top: 0.5px solid var(--separator);
+  background: var(--group);
+}
+
+/* Contacts turned off, on iPhone: the three ways on, stacked, the way to Settings on top. */
+.phone .picker-actions-denied {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+
+.guide-phone .picker-bar {
   bottom: 0;
   padding-bottom: calc(env(safe-area-inset-bottom) + var(--space-4));
-  background: var(--group);
 }
 
 .phone .picker-row[data-added="true"] input[type="checkbox"] {

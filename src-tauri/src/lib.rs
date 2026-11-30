@@ -84,7 +84,9 @@ pub enum NotificationAccess {
     Denied,
 }
 
-/// Whether the app may send notifications. The Mac's always may: macOS asks at launch.
+/// Whether the app may send notifications. The Mac answers "allowed": its notifications need no
+/// permission asked for (see desktop.rs), and whether they're turned off in System Settings can't
+/// be read.
 #[tauri::command]
 async fn notification_access(app: AppHandle) -> Result<NotificationAccess, String> {
     // Off the async runtime: the plugin's call waits on the main thread.
@@ -277,6 +279,7 @@ pub fn run() {
             account::sign_out,
             contacts::list_contacts,
             contacts::share_more_contacts,
+            contacts::open_contacts_settings,
             contacts::import_contacts,
             notification_access,
             allow_notifications,
@@ -294,6 +297,7 @@ pub fn run() {
             account::sign_out,
             contacts::list_contacts,
             contacts::share_more_contacts,
+            contacts::open_contacts_settings,
             contacts::import_contacts,
             notification_access,
             allow_notifications,

@@ -1,7 +1,7 @@
 /**
  * Picking people from Contacts: search the cards, tick one or several, pick how often for each, and
  * add them.
- * Used from Add person and from the first-run guide. The app reads only names, and the web addresses on a
+ * Used from Add person and from the first-run guide. The app reads only names, and the app's own link on a
  * card to spot people already in the list (see SECURITY.md).
  *
  * - Before Apple asks for access the first time, the picker says why the app wants it.
@@ -9,6 +9,8 @@
  *   already: they go straight to "how often", with no second list to tick.
  * - With only some contacts shared, "Share more contacts…" opens the app's page in iOS Settings;
  *   whoever is shared there goes straight to "how often" on the way back.
+ * - Access turned off: a way to the settings that turn it on, and (from Add person) to the name form.
+ * - Leaving with people ticked asks first, so nobody ticked is dropped without a word.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, type ContactList } from "./api";
@@ -19,7 +21,14 @@ import { useFocusWhenGone } from "./useFocusWhenGone";
 import { useAction } from "./useView";
 
 /** What the app reads from Contacts (as SECURITY.md says): said wherever the picker asks for access. */
-const READS = "names, and the web addresses on a card to spot people already in your list";
+const READS = "names, and the Friendship Reminder link on a card, to spot people already in your list";
+
+/** The link the app writes on a card. */
+const LINK_TEXT = "Each person you add gets a link on their contact card that opens them in Friendship Reminder.";
+
+/** How a first reminder is worked out for someone added from Contacts. */
+const FIRST_REMINDER =
+  "Everyone you add counts as in touch today, so their first reminder comes one full gap from now: a month for Monthly.";
 
 /** What the app does with Contacts, as the guide says before Apple asks. */
 const CONTACTS_PROMISES: GuideRow[] = [
@@ -35,7 +44,7 @@ const CONTACTS_PROMISES: GuideRow[] = [
   },
   {
     title: "Adds a link to their card",
-    text: "On each person you add, it opens them in Friendship Reminder.",
+    text: LINK_TEXT,
     symbol: (
       <>
         <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
@@ -99,6 +108,7 @@ export function ContactPicker({
   closeLabel,
   onClose,
   onAdded,
+  onAddByName,
 }: {
   /** In the first-run guide: the page's own heading says what this is, so the explanation has none. */
   guide?: boolean;
@@ -107,6 +117,8 @@ export function ContactPicker({
   onClose: () => void;
   /** After the people were added, with how many. */
   onAdded: (count: number) => void;
+  /** Contacts turned off: offers adding by name instead (Add person's form). */
+  onAddByName?: () => void;
 }) {
   const phone = onPhone();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
@@ -117,6 +129,8 @@ export function ContactPicker({
   const [chosen, setChosen] = useState<string[] | null>(null);
   const add = useAction();
   const live = useRef(true);
+  // Close was pressed with people ticked: the picker asks before dropping them.
+  const [leaving, setLeaving] = useState(false);
 
   // The ticks as of this render, for answers that arrive later.
   const pickedNow = useRef(picked);
@@ -154,6 +168,25 @@ export function ContactPicker({
     setLoaded({ status: "loading" });
     load(ask);
   };
+  // Access turned off: the settings that turn it on (iOS's on iPhone, coming back here after; the
+  // Mac's System Settings, read again when the window comes back to the front).
+  const openSettings = () => {
+    if (phone) setLoaded({ status: "loading", text: "Turn on Contacts in Settings, then come back here." });
+    api.openContactsSettings().then(take, fail);
+  };
+  const denied = loaded.status === "denied";
+  useEffect(() => {
+    if (!denied) return;
+    const recheck = () => {
+      if (document.visibilityState === "visible") api.listContacts(false).then(take, fail);
+    };
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    return () => {
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
+    };
+  }, [denied]);
   const shareMore = () => {
     setLoaded({ status: "loading", text: "Share more in Settings, then come back here." });
     api.shareMoreContacts().then(take, fail);
@@ -205,6 +238,12 @@ export function ContactPicker({
       {closeLabel}
     </button>
   );
+  // With people ticked, Skip or Cancel asks first.
+  const leaveButton = (
+    <button type="button" className="btn btn-quiet" onClick={() => (count > 0 ? setLeaving(true) : onClose())}>
+      {closeLabel}
+    </button>
+  );
 
   if (loaded.status === "notAsked") {
     const asks = phone
@@ -243,7 +282,7 @@ export function ContactPicker({
         <div className="picker-message picker-explain">
           <strong>Add people from your Contacts</strong>
           <p className="muted">
-            Friendship Reminder reads only {READS}. On the card of each person you add, it puts a link back to them in the app.
+            Friendship Reminder reads only {READS}. {LINK_TEXT}
           </p>
           <p className="muted">{asks}</p>
         </div>
@@ -274,9 +313,9 @@ export function ContactPicker({
               <strong>Friendship Reminder can't see your contacts</strong>
               <p className="muted">
                 {phone
-                  ? "To pick people from Contacts, turn on Contacts for Friendship Reminder in Settings › Apps › Friendship Reminder."
-                  : "To pick people from Contacts, turn on Friendship Reminder in System Settings › Privacy & Security › Contacts, then try again."}{" "}
-                You can still add people by typing their name.
+                  ? "Turn on Contacts for Friendship in the Settings app."
+                  : "Turn on Friendship Reminder in System Settings › Privacy & Security › Contacts."}{" "}
+                {onAddByName ? "Or add people by typing their name." : "You can still add people by name later."}
               </p>
             </>
           ) : (
@@ -286,12 +325,25 @@ export function ContactPicker({
             </>
           )}
         </div>
-        <div className="form-actions picker-actions">
+        <div className={`form-actions picker-actions${loaded.status === "denied" ? " picker-actions-denied" : ""}`}>
           {closeButton}
-          {loaded.status !== "loading" && (
-            <button type="button" className="btn btn-outline" data-focus onClick={() => again(false)}>
-              Try again
-            </button>
+          {loaded.status === "denied" ? (
+            <>
+              {onAddByName && (
+                <button type="button" className="btn btn-outline" onClick={onAddByName}>
+                  Add by name
+                </button>
+              )}
+              <button type="button" className="btn btn-primary" data-focus onClick={openSettings}>
+                {phone ? "Open Settings…" : "Open System Settings…"}
+              </button>
+            </>
+          ) : (
+            loaded.status !== "loading" && (
+              <button type="button" className="btn btn-outline" data-focus onClick={() => again(false)}>
+                Try again
+              </button>
+            )
           )}
         </div>
       </div>
@@ -302,9 +354,10 @@ export function ContactPicker({
   return (
     <div className="card picker" role="region" aria-label="Contacts" ref={region} {...swap}>
       {chosen ? (
+        // In the guide, the page's heading is the only one: the card just says what to do.
         <div className="picker-heading">
-          <h2>How often?</h2>
-          <p className="muted">Pick how often to be in touch with each person you chose.</p>
+          {!guide && <h2>How often?</h2>}
+          <p className={guide ? undefined : "muted"}>Pick how often to be in touch with each person you chose.</p>
         </div>
       ) : (
         <div className="picker-search">
@@ -318,11 +371,7 @@ export function ContactPicker({
             placeholder="Search contacts"
             aria-label="Search contacts"
           />
-          {free > 0 && (
-            <p className="hint picker-rule">
-              Everyone you add counts as in touch today, so their first reminder comes one round from now.
-            </p>
-          )}
+          {free > 0 && <p className="hint picker-rule">{FIRST_REMINDER}</p>}
         </div>
       )}
       {contacts.length === 0 ? (
@@ -386,12 +435,14 @@ export function ContactPicker({
       <div className="picker-footer">
         <p className="hint picker-hint" tabIndex={-1}>
           {chosen
-            ? "Each counts as in touch today, so their first reminder comes one round from now."
+            ? FIRST_REMINDER
             : free === 0 && contacts.length > 0
               ? loaded.limited
                 ? "Everyone you've shared from Contacts is in your list already."
                 : "Everyone in Contacts is in your list already."
-              : "Tick someone to pick how often to be in touch with them."}
+              : count > 0
+                ? "Pick how often for each, then add them."
+                : "Select someone to pick how often to be in touch with them."}
         </p>
         {chosen && (
           <button type="button" className="btn btn-quiet picker-more" onClick={() => setChosen(null)}>
@@ -403,12 +454,61 @@ export function ContactPicker({
             {add.error}
           </p>
         )}
-        <div className="form-actions picker-actions">
-          {closeButton}
-          <button type="button" className="btn btn-primary" disabled={count === 0 || add.busy} onClick={submit}>
-            {count === 0 ? "Add people" : count === 1 ? "Add 1 person" : `Add ${count} people`}
-          </button>
-        </div>
+      </div>
+      {/* Its own row under the footer, so on iPhone it can stay on screen while the list scrolls. */}
+      <div className="picker-bar">
+        {leaving ? (
+          <LeaveCheck
+            count={count}
+            closeLabel={closeLabel}
+            onStay={() => setLeaving(false)}
+            onLeave={() => {
+              setLeaving(false);
+              onClose();
+            }}
+          />
+        ) : (
+          <div className="form-actions picker-actions">
+            {leaveButton}
+            <button type="button" className="btn btn-primary" disabled={count === 0 || add.busy} onClick={submit}>
+              {count === 0 ? "Add people" : count === 1 ? "Add 1 person" : `Add ${count} people`}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Skip or Cancel with people ticked: says who would be dropped, in place of the buttons, with
+ * staying first (focus goes there, so a second Enter doesn't leave).
+ */
+function LeaveCheck({
+  count,
+  closeLabel,
+  onStay,
+  onLeave,
+}: {
+  count: number;
+  closeLabel: string;
+  onStay: () => void;
+  onLeave: () => void;
+}) {
+  const stay = useRef<HTMLButtonElement>(null);
+  useEffect(() => stay.current?.focus(), []);
+  return (
+    <div className="picker-leave" role="group" aria-labelledby="picker-leave-text">
+      <p id="picker-leave-text" role="alert">
+        {count === 1 ? "Leave without adding 1 person?" : `Leave without adding ${count} people?`}
+      </p>
+      <div className="form-actions picker-actions">
+        <button type="button" className="btn btn-quiet" onClick={onLeave}>
+          {closeLabel === "Skip" ? "Skip anyway" : "Leave"}
+        </button>
+        <button type="button" className="btn btn-primary" ref={stay} onClick={onStay}>
+          Keep picking
+        </button>
       </div>
     </div>
   );

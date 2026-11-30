@@ -63,19 +63,19 @@ test("Settings has no Open at login on the phone", async ({ page, request }) => 
   await expect(page.getByText("Open at login")).toHaveCount(0);
 });
 
-test("iOS is asked about notifications only when reminders are turned on, not at launch", async ({ page, request }) => {
+test("iOS is asked about notifications only when they are turned on, not at launch", async ({ page, request }) => {
   // Nobody in the list yet: nothing to remind about, so no card.
   await seed(request);
   await setNotificationAccess(request, "notAsked");
   await page.goto("/phone.html");
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Get reminded on the day" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Get a notification on the day" })).toHaveCount(0);
 
   // With people, Today says what reminders are; "Not now" hides it until the app opens again.
   await seed(request, { people: SAMPLE });
   await setNotificationAccess(request, "notAsked");
   await page.reload();
-  const card = page.getByRole("region", { name: "Get reminded on the day" });
+  const card = page.getByRole("region", { name: "Get a notification on the day" });
   await expect(card).toBeVisible();
   // From the keyboard: the button goes away with the card, and focus goes to Today's heading.
   await card.getByRole("button", { name: "Not now" }).focus();
@@ -92,10 +92,10 @@ test("iOS is asked about notifications only when reminders are turned on, not at
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect(card).toHaveCount(0);
 
-  // "Turn on reminders" on Today asks.
+  // "Turn on notifications" on Today asks.
   await setNotificationAccess(request, "notAsked");
   await page.reload();
-  await card.getByRole("button", { name: "Turn on reminders" }).focus();
+  await card.getByRole("button", { name: "Turn on notifications" }).focus();
   await page.keyboard.press("Enter");
   await expect(card).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Today" })).toBeFocused();
@@ -106,4 +106,27 @@ test("iOS is asked about notifications only when reminders are turned on, not at
   await expect(card).toHaveCount(0);
   await page.getByRole("tab", { name: "Settings" }).click();
   await expect(page.getByText("Notifications are off for Friendship Reminder.", { exact: false })).toBeVisible();
+});
+
+test("Today's notifications card sits under who to reach out to, and stays away after a second Not now", async ({
+  page,
+  request,
+}) => {
+  await seed(request, { people: SAMPLE });
+  await setNotificationAccess(request, "notAsked");
+  await page.goto("/phone.html");
+  const card = page.getByRole("region", { name: "Get a notification on the day" });
+  await expect(card).toBeVisible();
+  // Under "Reach out now", over "Coming up".
+  const top = async (name: string) => (await page.getByRole("heading", { name }).boundingBox())!.y;
+  const cardTop = (await card.boundingBox())!.y;
+  expect(cardTop).toBeGreaterThan(await top("Reach out now"));
+  expect(cardTop).toBeLessThan(await top("Coming up"));
+
+  await card.getByRole("button", { name: "Not now" }).click();
+  await page.reload();
+  await card.getByRole("button", { name: "Not now" }).click();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await expect(card).toHaveCount(0);
 });

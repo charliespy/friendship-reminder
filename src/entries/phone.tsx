@@ -12,6 +12,10 @@ document.documentElement.classList.add("phone-app");
 if (import.meta.env.VITE_BROWSER_BRIDGE === "1") {
   installBrowserBridge();
   if (window.innerWidth > 600) document.documentElement.classList.add("in-browser-phone");
+} else {
+  // In the app: text follows the size picked in iOS Settings (a desktop browser's idea of iOS's
+  // body size would be the Mac's).
+  document.documentElement.classList.add("dynamic-type");
 }
 
 createRoot(document.getElementById("root")!).render(

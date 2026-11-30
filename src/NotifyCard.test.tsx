@@ -26,15 +26,16 @@ function renderCard(v: View, n: NotificationAccessState) {
   return render(<NotifyCard view={v} notify={n} afterClose={() => null} />);
 }
 
-const title = () => screen.queryByRole("heading", { name: "Get reminded on the day" });
+const title = () => screen.queryByRole("heading", { name: "Get a notification on the day" });
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   allow.mockReset();
 });
 
 describe("NotifyCard", () => {
-  it("shows when iOS hasn't been asked, reminders are on, and the list has people", () => {
+  it("shows when iOS hasn't been asked, notifications are on, and the list has people", () => {
     renderCard(view([someone]), notify());
     expect(title()).toBeTruthy();
   });
@@ -44,16 +45,16 @@ describe("NotifyCard", () => {
     ["access is denied", view([someone]), notify({ access: "denied" })],
     ["access couldn't be read", view([someone]), notify({ access: "unknown" })],
     ["access isn't read yet", view([someone]), notify({ access: null })],
-    ["reminders are off in Settings", view([someone], false), notify()],
+    ["notifications are off in Settings", view([someone], false), notify()],
     ["the list is empty", view([]), notify()],
   ])("stays hidden when %s", (_, v, n) => {
     renderCard(v, n);
     expect(title()).toBeNull();
   });
 
-  it("asks iOS on Turn on reminders", () => {
+  it("asks iOS on Turn on notifications", () => {
     renderCard(view([someone]), notify());
-    fireEvent.click(screen.getByRole("button", { name: "Turn on reminders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on notifications" }));
     expect(allow).toHaveBeenCalledTimes(1);
   });
 
@@ -71,6 +72,17 @@ describe("NotifyCard", () => {
     unmount();
     renderCard(view([someone]), notify());
     expect(title()).toBeTruthy();
+  });
+
+  it("stays away for good after the second Not now", () => {
+    const first = renderCard(view([someone]), notify());
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    first.unmount();
+    const second = renderCard(view([someone]), notify());
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    second.unmount();
+    renderCard(view([someone]), notify());
+    expect(title()).toBeNull();
   });
 
   it("hands focus to what's next when Not now takes it away", () => {
@@ -93,7 +105,7 @@ describe("NotifyCard", () => {
 
   it("turns its buttons off while iOS is asking", () => {
     renderCard(view([someone]), notify({ busy: true }));
-    for (const name of ["Not now", "Turn on reminders"]) {
+    for (const name of ["Not now", "Turn on notifications"]) {
       expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
     }
   });
