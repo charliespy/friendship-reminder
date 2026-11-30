@@ -18,11 +18,14 @@ import { FREQUENCIES } from "./format";
 import { useFocusWhenGone } from "./useFocusWhenGone";
 import { useAction } from "./useView";
 
+/** What the app reads from Contacts (as SECURITY.md says): said wherever the picker asks for access. */
+const READS = "names, and the web addresses on a card to spot people already in your list";
+
 /** What the app does with Contacts, as the guide says before Apple asks. */
 const CONTACTS_PROMISES: GuideRow[] = [
   {
     title: "Reads only what it needs",
-    text: "Names, and the web addresses on a card to spot people already in your list. Never phone numbers or emails.",
+    text: `Only ${READS}. Never phone numbers or emails.`,
     symbol: (
       <>
         <circle cx="12" cy="8" r="3.5" />
@@ -240,8 +243,7 @@ export function ContactPicker({
         <div className="picker-message picker-explain">
           <strong>Add people from your Contacts</strong>
           <p className="muted">
-            Friendship Reminder reads only names, and the web addresses on a card to spot people already in your list.
-            On the card of each person you add, it puts a link back to them in the app.
+            Friendship Reminder reads only {READS}. On the card of each person you add, it puts a link back to them in the app.
           </p>
           <p className="muted">{asks}</p>
         </div>

@@ -351,6 +351,25 @@ fn you_re_set_left_open_when_the_app_quit_is_behind_you_at_the_next_launch() {
 }
 
 #[test]
+fn a_saved_list_with_people_but_contacts_ahead_opens_past_the_guide_s_people_pages() {
+    // Saved before the guide moved on (an older version, or a crash): those people weren't just
+    // added, so neither Contacts nor "You're set" applies.
+    let path = temp_file("guide-people-unsettled");
+    fs::write(
+        &path,
+        r#"{"version": 3, "people": [], "blocked": [], "guide": {"signIn": true, "import": false, "ready": false}}"#,
+    )
+    .unwrap();
+    let mut data: Data = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    data.add_person("Ada", 30, today(), today()).unwrap();
+    data.guide.import = false;
+    fs::write(&path, serde_json::to_string(&data).unwrap()).unwrap();
+    let app = App::open(Store::new(&path)).unwrap();
+    let json = serde_json::to_value(app.view(today())).unwrap();
+    assert_eq!(json["guideLeft"], json!([]));
+}
+
+#[test]
 fn people_added_here_leave_the_last_page_to_show_whatever_adds_them() {
     // Not through a command: adding itself marks the people as added here.
     let mut data = Data::default();

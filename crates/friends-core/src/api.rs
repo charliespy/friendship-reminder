@@ -262,8 +262,11 @@ impl App {
             Loaded::MovedAside(d, aside) => (d, Some(aside)),
             loaded => (loaded.into_data(), None),
         };
-        // "You're set" sums up what was just added: still open when the app quit, it's behind you
-        // now, or it would stand in the way of the app weeks later. Saved with the next change.
+        // People in a saved list weren't just added: past Contacts and "You're set" (see
+        // `settle_guide`). And "You're set" sums up what was just added: still open when the app
+        // quit, it's behind you now, or it would stand in the way of the app weeks later. Both are
+        // saved with the next change.
+        data.settle_guide();
         data.guide.ready |= data.guide.import;
         Ok(App {
             store,

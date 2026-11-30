@@ -109,6 +109,15 @@ describe("PeoplePane", () => {
     expect(screen.queryByRole("form", { name: "Add person" })).toBeNull();
   });
 
+  it("when sent here to add someone with Contacts open, focuses the picker's start, never Cancel", async () => {
+    const { rerender } = render(<PeoplePane view={view([])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add from Contacts" }));
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    cancel.focus();
+    rerender(<PeoplePane view={view([])} focusAdd={1} />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Continue" }));
+  });
+
   it("offers adding by name from the empty list", () => {
     render(<PeoplePane view={view([])} />);
     fireEvent.click(screen.getByRole("button", { name: "Add by name" }));

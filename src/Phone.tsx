@@ -2,7 +2,6 @@
  * The iPhone app: the Mac's dropdown and Preferences panes as four tabs, with a tab bar at the bottom.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { BlockedPane } from "./BlockedPane";
 import { PEOPLE_SYMBOL } from "./components/symbols";
 import { formatDay } from "./date";
@@ -84,14 +83,12 @@ export function Phone() {
     setTab(next);
   };
 
-  // Today's empty-state button: to People, where Add person takes focus (Today, with the button,
-  // is hidden then, and focus would be lost), or, with adding open there already, its first field.
+  // Today's empty-state button: to People, which takes focus (Today, with the button, is hidden
+  // then, and focus would be lost).
+  const [focusAdd, setFocusAdd] = useState(0);
   const addPeople = () => {
-    flushSync(() => open("people"));
-    const people = document.getElementById("pane-people");
-    (
-      document.getElementById("add-person") ?? people?.querySelector<HTMLElement>("input, select, button")
-    )?.focus();
+    open("people");
+    setFocusAdd((n) => n + 1);
   };
 
   const app = (
@@ -136,7 +133,7 @@ export function Phone() {
                   />
                 </section>
               ) : t.id === "people" ? (
-                <PeoplePane view={view} shown={shown} />
+                <PeoplePane view={view} shown={shown} focusAdd={focusAdd} />
               ) : t.id === "blocked" ? (
                 <BlockedPane view={view} />
               ) : (

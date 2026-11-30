@@ -73,10 +73,13 @@ export function WithGuide({
   const step = finished || !account ? null : guideStep(view, account);
   // The page an error came from: it shows there only, not on the page after.
   const [failedOn, setFailedOn] = useState<Step | null>(null);
+  // Once at a time: a second tap while saving (even before the buttons turn off) would send it twice.
+  const saving = useRef(false);
   const done = async (which: GuideStep) => {
-    // Once at a time: a second tap while saving would send it twice.
-    if (finish.busy) return false;
+    if (saving.current) return false;
+    saving.current = true;
     const ok = await finish.run(() => api.finishGuide(which));
+    saving.current = false;
     if (!ok) setFailedOn(step);
     return ok;
   };
@@ -255,7 +258,7 @@ function ImportStep({ phone, dots, onSkip }: { phone: boolean; dots: boolean; on
       <p className="guide-lead">
         Pick them from your contacts. Or skip this, and add people by name in {phone ? "People" : "the People pane"}.
       </p>
-      {/* Adding people finishes this step by itself (the core marks it once the list has people). */}
+      {/* Adding people finishes this step by itself (the core's add_person marks it). */}
       <ContactPicker guide closeLabel="Skip" onClose={onSkip} onAdded={() => {}} />
     </section>
   );
@@ -265,8 +268,8 @@ function ImportStep({ phone, dots, onSkip }: { phone: boolean; dots: boolean; on
  * The last page: the first few reminders, so the list shows what it will do, and on iPhone turning
  * reminders on. "Turn on reminders" moves on once iOS has answered either way; "Not now" leaves the
  * card on Today to ask later (without the error from asking here, once saved). The list may hold
- * people synced down meanwhile too, so the page states the rule for people added, not a claim about
- * everyone listed.
+ * people synced down meanwhile too, so the page makes no claim about who was just added (the
+ * picker said how their first reminder is worked out).
  */
 function ReadyStep({
   view,
@@ -306,8 +309,7 @@ function ReadyStep({
         You're set
       </h1>
       <p className="guide-lead">
-        Everyone you add counts as in touch on the day you add them. Friendship Reminder nudges you when it's time to
-        reach out again.
+        Friendship Reminder nudges you when it's time to reach out. Here's who comes first.
       </p>
       <section className="guide-first" aria-labelledby="guide-first-label">
         <h2 className="section-label" id="guide-first-label">
