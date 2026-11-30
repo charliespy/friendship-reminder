@@ -1,4 +1,4 @@
-//! The Mac app: the menu bar icon and its dropdown, the Preferences window, notifications as reminders
+//! The Mac app: the menu bar icon and its dropdown, the Settings window, notifications as reminders
 //! come up, open at login, and the Dock icon.
 
 use std::sync::Mutex;
@@ -6,14 +6,16 @@ use std::time::{Duration, Instant};
 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, LogicalPosition, Manager, Rect, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalPosition, Manager, Rect, WebviewUrl, WebviewWindowBuilder,
+    WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::{account, lock, publish_if_changed, today, State};
+use crate::{account, ask_to_show, lock, publish_if_changed, today, Show, State, SHOW_REQUEST};
 
 const DROPDOWN: &str = "dropdown";
+/// The Settings window (called Preferences before macOS 13, and still in the code).
 const PREFERENCES: &str = "preferences";
 const TRAY_ID: &str = "friends";
 /// How often to check for missed targets and reminders to send. Cheap, and it also covers the Mac
@@ -32,7 +34,7 @@ struct DropdownHiddenAt(Mutex<Option<Instant>>);
 pub fn plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // Opening the app again (from Finder or Spotlight) opens Preferences instead of a second copy.
+            // Opening the app again (from Finder or Spotlight) opens Settings instead of a second copy.
             let _ = show_preferences(app);
         }))
         .plugin(
@@ -104,8 +106,13 @@ pub fn show_count(app: &AppHandle, due: usize) {
 
 #[tauri::command]
 pub async fn get_launch_at_login(app: AppHandle) -> Result<bool, String> {
-    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|e| crate::plain(LOGIN_UNREAD, e))
 }
+
+/// What Open at login says when macOS won't tell whether it's on.
+const LOGIN_UNREAD: &str = "Couldn't check Open at login. Try again later.";
 
 #[tauri::command]
 pub async fn set_launch_at_login(app: AppHandle, on: bool) -> Result<bool, String> {
@@ -115,13 +122,68 @@ pub async fn set_launch_at_login(app: AppHandle, on: bool) -> Result<bool, Strin
     } else {
         launcher.disable()
     };
-    result.map_err(|e| format!("macOS didn't accept the change: {e}"))?;
-    launcher.is_enabled().map_err(|e| e.to_string())
+    result.map_err(|e| {
+        crate::plain(
+            "macOS didn't accept the change. Check Login Items in System Settings.",
+            e,
+        )
+    })?;
+    launcher
+        .is_enabled()
+        .map_err(|e| crate::plain(LOGIN_UNREAD, e))
 }
 
+/// Opens Settings; `show` (from the dropdown) is "people" or "addPerson" for People or its Add person.
 #[tauri::command]
-pub fn open_preferences(app: AppHandle) -> Result<(), String> {
-    show_preferences(&app).map_err(|e| e.to_string())
+pub fn open_preferences(app: AppHandle, show: Option<String>) -> Result<(), String> {
+    show_preferences(&app).map_err(|e| {
+        crate::plain(
+            "Couldn't open Settings. Try again, or quit and reopen Friendship Reminder.",
+            e,
+        )
+    })?;
+    // Only once Settings is open: a request left waiting would surprise the next Settings window.
+    // (A window still loading asks for it as it opens.)
+    if let Some(s) = show.as_deref().and_then(Show::pane) {
+        ask_to_show(&app, s);
+        let _ = app.emit(SHOW_REQUEST, ());
+    }
+    Ok(())
+}
+
+/// The dropdown's height, in points, to fit its list (the UI sends what it measured; the limits are
+/// here). Its top stays where it is: macOS keeps a window's bottom edge when it resizes, so the size
+/// and place change together, in one frame, or the list would jump under the menu bar icon.
+#[tauri::command]
+pub fn fit_dropdown(app: AppHandle, height: f64) -> Result<f64, String> {
+    let height = friends_core::api::dropdown_height(height);
+    // Not resized (no window yet): an error, so the list asks again.
+    let w = app
+        .get_webview_window(DROPDOWN)
+        .ok_or("The menu bar list isn't open.")?;
+    let ns_window = w.ns_window().map_err(|e| e.to_string())?;
+    // The pointer crosses to the main thread as a number: AppKit windows are only touched there.
+    let ns_window = ns_window as usize;
+    w.run_on_main_thread(move || {
+        use objc2::msg_send;
+        use objc2::runtime::AnyObject;
+        use objc2_foundation::{NSPoint, NSRect, NSSize};
+        // SAFETY: the dropdown's NSWindow, alive for as long as the app (it is hidden, never closed),
+        // used on the main thread.
+        unsafe {
+            let window = &*(ns_window as *const AnyObject);
+            let frame: NSRect = msg_send![window, frame];
+            // AppKit's y grows upwards: the top is the origin plus the height.
+            let top = frame.origin.y + frame.size.height;
+            let fitted = NSRect::new(
+                NSPoint::new(frame.origin.x, top - height),
+                NSSize::new(frame.size.width, height),
+            );
+            let _: () = msg_send![window, setFrame: fitted, display: true];
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    Ok(height)
 }
 
 #[tauri::command]
@@ -145,7 +207,7 @@ pub fn show_preferences(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     }
     let w = WebviewWindowBuilder::new(app, PREFERENCES, WebviewUrl::App("preferences.html".into()))
-        .title("Friendship Reminder")
+        .title("Friendship Reminder Settings")
         .inner_size(720.0, 520.0)
         .min_inner_size(600.0, 440.0)
         .resizable(true)
@@ -376,8 +438,12 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let _ = show_preferences(&handle);
     }
 
-    // Ask once for permission to notify; macOS remembers the answer.
-    let _ = handle.notification().request_permission();
+    // No question about notifications at launch. (The notification plugin's request on the Mac
+    // never showed one anyway: it answers "granted" without asking, and its notifications go
+    // through macOS's older notification centre, which needs no permission asked for. The user
+    // turns them off in System Settings › Notifications, which the app can't read.)
+
+    crate::updates::start(&handle);
 
     std::thread::spawn(move || loop {
         tick(&handle);
@@ -388,7 +454,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
 /// Friendship Reminder lives in both the menu bar and the Dock. Clicking its Dock icon, or opening it again from
 /// Finder or Spotlight while it runs (macOS doesn't start a second copy), sends the running one a
-/// "reopen". Show Preferences, so the app is reachable even when its menu bar icon is hidden (a full
+/// "reopen". Show Settings, so the app is reachable even when its menu bar icon is hidden (a full
 /// menu bar, the notch).
 pub fn on_event(app: &AppHandle, event: &tauri::RunEvent) {
     if let tauri::RunEvent::Reopen { .. } = event {

@@ -1,7 +1,7 @@
 {
   "name": "friends",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A macOS menu bar app that reminds you to stay in touch with people",
   "license": "MIT",
   "type": "module",
@@ -35,7 +35,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
-    "@tauri-apps/cli": "^2.12.6",
+    "@tauri-apps/cli": "^2.13.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.6",

@@ -171,7 +171,16 @@ impl AuthError {
 impl std::fmt::Display for AuthError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            AuthError::Rejected(m) | AuthError::Refused(m) => write!(f, "Sign-in was refused: {m}"),
+            // The account's own words are in the Debug form, for the log.
+            // At sign-in, or when renewing a saved session in the background: either way, the
+            // way on is to sign in again.
+            AuthError::Rejected(_) => f.write_str(
+                "Your Friendship Reminder sign-in didn't work or has expired. Sign in again.",
+            ),
+            // Not the session's fault (it is kept): signing in again wouldn't help.
+            AuthError::Refused(_) => f.write_str(
+                "The Friendship Reminder account turned the request down. Try again later.",
+            ),
             AuthError::Unreachable(_) => f.write_str(
                 "Couldn't reach the Friendship Reminder account. Check your internet connection.",
             ),
