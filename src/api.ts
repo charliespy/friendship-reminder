@@ -85,7 +85,7 @@ export type ContactList =
   | { status: "notAsked" }
   | { status: "denied" };
 
-/** Whether the app may send notifications. Only the iPhone can answer "notAsked": it asks when the user turns reminders on. */
+/** Whether the app may send notifications. Only the iPhone can answer "notAsked": it asks when the user turns notifications on. */
 export type NotificationAccess = "allowed" | "notAsked" | "denied";
 
 export interface ApiError {
@@ -161,6 +161,11 @@ export const api = {
    * answers the cards, with those just shared as `picked`.
    */
   shareMoreContacts: () => invoke<ContactList>("share_more_contacts"),
+  /**
+   * Contacts turned off: opens the settings that turn it on (the app's page in iOS Settings, and once the user is back
+   * answers the cards; on the Mac, System Settings › Privacy & Security › Contacts, answering at once).
+   */
+  openContactsSettings: () => invoke<ContactList>("open_contacts_settings"),
   /**
    * Adds the people picked in Contacts, each with their own frequency, in touch today, and links each to their card (on this device,
    * and with a link on the card the other devices find).

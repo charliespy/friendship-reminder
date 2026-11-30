@@ -91,16 +91,19 @@ export function UpcomingRow({ person, today }: { person: Person; today: string }
 /**
  * Who to reach out to now and who's coming up: the dropdown's list, and the iPhone's Today tab.
  * `addHint` says where to add people. `showAll`, when given, is a last line under "Coming up" for when
- * it can't list everyone: it opens the whole list.
+ * it can't list everyone: it opens the whole list. `afterDue` shows under "Reach out now", over "Coming up"
+ * (the iPhone's notifications card).
  */
 export function ReachOut({
   view,
   addHint,
   showAll,
+  afterDue,
 }: {
   view: View;
   addHint: ReactNode;
   showAll?: () => void;
+  afterDue?: ReactNode;
 }) {
   const due = view.people.filter((p) => p.due);
   const later = view.people.filter((p) => !p.due);
@@ -165,6 +168,7 @@ export function ReachOut({
               </ul>
             )}
           </section>
+          {afterDue}
           {upcoming.length > 0 && (
             <section className="dropdown-section" aria-labelledby="upcoming-label">
               <h2 className="section-label" id="upcoming-label">

@@ -356,6 +356,7 @@ export function PeoplePane({
               closeLabel="Cancel"
               onClose={importing === "direct" ? closeImport : () => setImporting(false)}
               onAdded={closeImport}
+              onAddByName={() => setImporting(false)}
             />
           </div>
         ) : (

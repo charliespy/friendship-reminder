@@ -243,6 +243,8 @@ impl Dev {
                 }
                 Ok(self.contact_list(false, Some(&before)))
             }
+            // The trip to Settings changes nothing here: a test sets the access it wants first.
+            "open_contacts_settings" => Ok(self.contact_list(false, None)),
             "import_contacts" => {
                 let people: Vec<NewPerson> =
                     serde_json::from_value(args.get("people").cloned().unwrap_or(Value::Null))

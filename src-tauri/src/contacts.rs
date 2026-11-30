@@ -300,6 +300,40 @@ pub async fn share_more_contacts(app: AppHandle) -> Result<ContactList, ApiError
     .map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?
 }
 
+/// Contacts turned off: opens the settings that turn it on, then answers the cards as they are now.
+/// On iPhone, the app's page in iOS Settings, answering once the user is back; on the Mac, System
+/// Settings › Privacy & Security › Contacts, answering at once (the picker reads again when the
+/// window comes back to the front).
+#[tauri::command]
+pub async fn open_contacts_settings(app: AppHandle) -> Result<ContactList, ApiError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "ios")]
+        {
+            use tauri_plugin_phone_sheets::PhoneSheetsExt;
+            app.phone_sheets()
+                .open_settings_and_wait()
+                .map_err(storage_error)?;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let opened = std::process::Command::new("/usr/bin/open")
+                .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts")
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if !opened {
+                return Err(storage_error("Couldn't open System Settings.".into()));
+            }
+        }
+        // SAFETY: a new store, as in list_contacts, so it reads the access as it is now.
+        let store = unsafe { CNContactStore::new() };
+        let access = access(&store, false).map_err(storage_error)?;
+        list(&app, &store, access, None)
+    })
+    .await
+    .map_err(|e| storage_error(e.to_string()))?
+}
+
 /// Adds the people picked in Contacts, then writes the app's link onto the card of each one added.
 /// A card that can't take the link (a read-only account, say) still gets its person added.
 #[tauri::command]

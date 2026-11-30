@@ -42,8 +42,8 @@ fields, pipelines or scores, only a name, a rhythm, and the last time you were i
 - The first-run guide, on a new Mac or iPhone, in two pages with dots for where you are, and a
   last one when people were added: a welcome that says how the app works in three lines and offers Sign in with Apple (or Not now);
   picking people from Contacts, after saying what the app reads and writes (or Skip); and
-  "You're set", listing the first reminders, where the iPhone offers to turn reminders on (iOS
-  asks about notifications then). Each page shows once; "You're set" only when people were added.
+  "You're set", listing the first reminders, where the iPhone offers to turn notifications on (iOS
+  asks then; the Mac never asks). Each page shows once; "You're set" only when people were added.
   Someone already using the app never sees it. After Skip, the empty People and Today screens offer
   ways to add someone.
 - A person added from Contacts has a link on their contact card; tapping it opens the app at

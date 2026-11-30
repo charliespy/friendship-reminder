@@ -88,7 +88,7 @@ test("Add person offers people from Contacts, and marks who's in the list alread
   await expect(picker.getByRole("checkbox", { name: "Ben Okafor, already added" })).toBeDisabled();
 });
 
-test("without access to Contacts the picker says how to allow it, and Cancel goes back", async ({ page, request }) => {
+test("without access to Contacts the picker says how to allow it, and offers adding by name", async ({ page, request }) => {
   await seed(request);
   await setContactsAccess(request, "denied");
   await openPreferences(page);
@@ -96,8 +96,16 @@ test("without access to Contacts the picker says how to allow it, and Cancel goe
   await page.getByRole("button", { name: "Import from Contacts…" }).click();
   await expect(page.getByText("Friendship Reminder can't see your contacts")).toBeVisible();
   await expect(page.getByText(/Privacy & Security › Contacts/)).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Open System Settings…" })).toBeVisible();
+  await page.getByRole("button", { name: "Add by name" }).click();
   await expect(page.getByRole("form", { name: "Add person" })).toBeVisible();
+
+  // Turned on in System Settings meanwhile: back in the window, the list shows.
+  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await expect(page.getByText("Friendship Reminder can't see your contacts")).toBeVisible();
+  await setContactsAccess(request, "allowed");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByLabel("Search contacts")).toBeVisible();
 });
 
 test("on iPhone, people shared in Apple's sheet go straight to how often", async ({ page, request }) => {
@@ -110,7 +118,9 @@ test("on iPhone, people shared in Apple's sheet go straight to how often", async
 
   // Ben, Elif and Iris were chosen in Apple's sheet: no list to tick again, just how often.
   const picker = page.getByRole("region", { name: "Contacts" });
-  await expect(picker.getByRole("heading", { name: "How often?" })).toBeVisible();
+  // One heading on the page, the guide's: the card just says what to do.
+  await expect(picker.getByText("Pick how often to be in touch with each person you chose.")).toBeVisible();
+  await expect(picker.getByRole("heading", { name: "How often?" })).toHaveCount(0);
   await expect(picker.getByLabel("Search contacts")).toHaveCount(0);
   await expect(picker.getByRole("checkbox")).toHaveCount(3);
   await expect(picker.getByRole("checkbox", { name: "Elif Yılmaz" })).toBeChecked();
@@ -122,7 +132,7 @@ test("on iPhone, people shared in Apple's sheet go straight to how often", async
   await page.getByRole("button", { name: "Add 3 people" }).click();
   // Notifications are allowed already: You're set just says who's first.
   await expect(page.getByRole("heading", { name: "You're set" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Turn on reminders" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Turn on notifications" })).toHaveCount(0);
   await page.getByRole("button", { name: "Done" }).click();
 
   await page.getByRole("tab", { name: /People/ }).click();
@@ -164,7 +174,7 @@ test("with only some contacts shared, people shared in Settings go straight to h
   await expect(picker.getByRole("button", { name: "Share more contacts…" })).toBeVisible();
 });
 
-test("on iPhone, You're set turns reminders on, and iOS asks then", async ({ page, request }) => {
+test("on iPhone, You're set turns notifications on, and iOS asks then", async ({ page, request }) => {
   await seedNewUser(request);
   await setContactsAccess(request, "allowed");
   await setNotificationAccess(request, "notAsked");
@@ -175,10 +185,10 @@ test("on iPhone, You're set turns reminders on, and iOS asks then", async ({ pag
 
   await expect(page.getByRole("heading", { name: "You're set" })).toBeVisible();
   await expect(page.getByText(/Next, iOS asks whether to allow it/)).toBeVisible();
-  await page.getByRole("button", { name: "Turn on reminders" }).click();
+  await page.getByRole("button", { name: "Turn on notifications" }).click();
   // Allowed: the guide is over, and Today has no card asking again.
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Get reminded on the day" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Get a notification on the day" })).toHaveCount(0);
   await expect(page.getByTestId("upcoming-person")).toContainText("Ana Torres");
 });
 
@@ -191,7 +201,7 @@ test("on iPhone, Not now on You're set leaves Today's card to ask later", async 
   await page.getByRole("checkbox", { name: "Ana Torres" }).check();
   await page.getByRole("button", { name: "Add 1 person" }).click();
   await page.getByRole("button", { name: "Not now" }).click();
-  await expect(page.getByRole("heading", { name: "Get reminded on the day" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get a notification on the day" })).toBeVisible();
   // Done once: the last page doesn't come back.
   await page.reload();
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
@@ -332,19 +342,17 @@ test("when the guide's buttons swap on the same page, focus goes to what replace
   await release("list_contacts");
   await expect(page.getByLabel("Search contacts")).toBeFocused();
 
-  // Without access, Try again comes back once the list is asked for again.
+  // Without access, the way to turn it on stays focused after the trip to System Settings (where
+  // nothing changed), not lost.
   await seedNewUser(request);
   await setContactsAccess(request, "denied");
   await openPreferences(page);
   await press("Not now");
   await waitFor("list_contacts");
   await release("list_contacts");
-  await press("Try again");
-  await waitFor("list_contacts");
-  await expect(page.getByText("Opening Contacts…")).toBeFocused();
-  await release("list_contacts");
   await expect(page.getByText("Friendship Reminder can't see your contacts")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
+  await press("Open System Settings…");
+  await expect(page.getByRole("button", { name: "Open System Settings…" })).toBeFocused();
 
   // On iPhone the list's first person takes it, not the search field, which would bring up the keyboard.
   await seedNewUser(request);

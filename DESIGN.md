@@ -338,20 +338,21 @@ An Accent Tint strip with 10px corners above the People list. The count and the 
 ### Status Notes
 - **Banner:** Orange Tint with Label text, 12px, 8px corners, for alerts.
 - **Caught up:** a plain group in Label 2, 500, centred, padded 12px.
-- **Empty state:** centred Label 2 text with a 15px 600 title in Label. On People and Today it ends with outline buttons that start adding someone (Add from Contacts, Add by name; Add people on iPhone's Today).
+- **Empty state:** centred Label 2 text with a 15px 600 title in Label. On People and Today it ends with outline buttons that start adding someone (Add from Contacts, Add by name); iPhone's Today has one primary Add people.
 - **First-run guide:** one page at a time, centred in the window (on iPhone, from the top, with full-width buttons at the bottom as in iOS's setup pages). Two 6px dots on top mark the welcome and Contacts pages, the current one in Label; "You're set", shown only after people were added, has none. The welcome's "how it works" and the Contacts page's promises are rows of a line symbol in a 36px accent-tint rounded square, a 600 line and a Label 2 line under it. The line about the next system question sits just above the buttons, in Label 2.
 
 ### iPhone
 The same tokens and components, at iOS sizes (`:root.phone-app` in `src/styles.css`), so it looks like it came with the iPhone:
 - **Colours:** iOS's grouped background (`#f2f2f7`, black in dark mode) with white groups (`#1c1c1e` dark), no group edge, and buttons as flat grey fills (`rgb(118 118 128 / 12%)`) instead of raised push buttons. iOS has no user accent, so the accent is the system blue.
-- **Type:** 17px body, 15px secondary, 13px section labels, a 34px bold large title per tab.
+- **Type:** 17px body, 15px secondary, 13px section labels, a 34px bold large title per tab, all in rem of iOS's body size (`font: -apple-system-body` on the root in the app), so text follows the user's Dynamic Type size; the tab bar's 10px labels stay fixed, as iOS's do.
 - **Rows:** 56px with a 36px disc, inset hairlines that start at the text. People rows leave the disc out to give names room.
-- **Touch:** 44px buttons and fields, 32px pill buttons in rows. Nothing typed into is under 16px, or iOS zooms in. Fields show the accent edge when focused, with no Mac glow.
+- **Touch:** 44px buttons and fields, 32px pill buttons in rows (their tap area reaches 44px). Nothing typed into is under 16px, or iOS zooms in. Fields show the accent edge when focused, with no Mac glow.
 - **iOS controls:** on/off settings are switches (white knob, accent track when on); a pick-one list shows an accent tick on the right of the chosen row; selecting people uses round circles that fill with the accent. The People header's Add is plain accent text at the top right, as in iOS.
 - **People rows:** the name with Done and Edit beside it, and the detail line underneath at full width.
 - **Done's question:** an iOS action sheet at the bottom: the question in small grey type on top of one rounded group of answers in accent text, and a separate bold Cancel under it.
 - **Day buttons:** 38px circles spread across the row under Custom days' text.
-- **Tab bar:** four tabs at the bottom (Today, People, Blocked, Settings), 26px line symbols, the selected one in the accent, over a translucent blurred bar. Today carries an accent badge with the number due.
+- **Tab bar:** four tabs at the bottom (Today, People, Blocked, Settings), 26px line symbols, the selected one in the accent, over a translucent blurred bar. Today carries an accent badge with the number due. Blocked is a calendar with a "no" badge at its corner, unlike Today's calendar with a tick.
+- **Contact picker:** the list scrolls with the page while Cancel (or Skip) and Add stay at the bottom of the screen, over the tab bar.
 
 ## Do's and Don'ts
 
