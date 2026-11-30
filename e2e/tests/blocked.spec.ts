@@ -8,7 +8,7 @@ test("blocking dates moves anyone due then, and removing them moves them back", 
   await openPreferences(page, "Blocked dates");
   await expect(page.getByText("No blocked dates")).toBeVisible();
   const form = page.getByRole("form", { name: "Add blocked dates" });
-  await form.getByLabel("What").fill("Holidays in Lisbon");
+  await form.getByLabel("Name (optional)").fill("Holidays in Lisbon");
   await form.getByLabel("From").fill("2026-12-18");
   await form.getByLabel("To").fill("2027-01-03");
   await form.getByRole("button", { name: "Block dates" }).click();
@@ -25,6 +25,21 @@ test("blocking dates moves anyone due then, and removing them moves them back", 
   await expect(page.getByText("No blocked dates")).toBeVisible();
   await page.getByRole("tab", { name: "People" }).click();
   await expect(page.getByTestId("person-row")).toContainText("Mon, Dec 14");
+
+  // Undo brings the range back, and moves Ana again.
+  await page.getByRole("tab", { name: "Blocked dates" }).click();
+  const status = page.getByRole("status").filter({ hasText: "Removed Holidays in Lisbon" });
+  await status.getByRole("button", { name: "Undo" }).click();
+  await expect(row).toContainText("Holidays in Lisbon");
+  await expect(status).toHaveCount(0);
+  await page.getByRole("tab", { name: "People" }).click();
+  await expect(page.getByTestId("person-row")).toContainText("Mon, Jan 4, 2027");
+});
+
+test("an unnamed range is titled by its dates", async ({ page, request }) => {
+  await seed(request, { blocked: [{ start: "2026-12-01", end: "2026-12-05", label: "" }] });
+  await openPreferences(page, "Blocked dates");
+  await expect(page.getByTestId("blocked-row").locator(".person-name")).toHaveText("Dec 1 – 5");
 });
 
 test("moving From past To moves To along", async ({ page, request }) => {
@@ -43,6 +58,7 @@ test("dates more than ten years out are refused with a reason", async ({ page, r
   await form.getByLabel("To").fill("2040-01-01");
   await form.getByRole("button", { name: "Block dates" }).click();
   await expect(form.getByRole("alert")).toHaveText("Pick dates from 1900 up to ten years from now.");
+  await expect(form.getByLabel("To")).toHaveAttribute("aria-invalid", "true");
 });
 
 test("ranges in another year show their year", async ({ page, request }) => {
@@ -80,5 +96,5 @@ test("Remove sends focus to the next range's Remove, then to the form", async ({
   // The last range: focus goes to the form's first field.
   await page.keyboard.press("Enter");
   await expect(page.getByText("No blocked dates")).toBeVisible();
-  await expect(page.getByRole("form", { name: "Add blocked dates" }).getByLabel("What")).toBeFocused();
+  await expect(page.getByRole("form", { name: "Add blocked dates" }).getByLabel("Name (optional)")).toBeFocused();
 });

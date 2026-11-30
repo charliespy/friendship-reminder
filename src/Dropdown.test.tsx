@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Person, View } from "./api";
 
 const markDone = vi.fn<(id: number) => Promise<View>>();
-const openPreferences = vi.fn<() => Promise<void>>();
+const openPreferences = vi.fn<(show?: string) => Promise<void>>();
+const fitDropdown = vi.fn<(height: number) => Promise<void>>();
 const quit = vi.fn<() => Promise<void>>();
 const hideDropdown = vi.fn<() => Promise<void>>();
 const getView = vi.fn<() => Promise<View>>();
@@ -13,7 +14,8 @@ vi.mock("./api", async (orig) => ({
   ...(await orig<typeof import("./api")>()),
   api: {
     markDone: (id: number) => markDone(id),
-    openPreferences: () => openPreferences(),
+    openPreferences: (show?: string) => (show ? openPreferences(show) : openPreferences()),
+    fitDropdown: (height: number) => fitDropdown(height),
     quit: () => quit(),
     hideDropdown: () => hideDropdown(),
     getView: () => getView(),
@@ -28,6 +30,7 @@ function person(p: Partial<Person>): Person {
     suggestedEarlier: null,
     suggestedToday: false,
     earliestDone: "2026-01-01",
+    anotherDay: "2026-01-01",
     id: 1,
     name: "Ada",
     frequencyDays: 30,
@@ -45,9 +48,14 @@ function view(people: Person[]): View {
     today: "2026-11-18",
     people,
     blocked: [],
-    settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
+    settings: {
+      dayToggle: "weekendsOnly",
+      customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+      notifications: true,
+    },
     unreadableFile: null,
     guideLeft: [],
+    notificationsDeclined: false,
   };
 }
 
@@ -63,7 +71,8 @@ const button = (name: string) => screen.getByRole("button", { name });
 afterEach(cleanup);
 
 beforeEach(() => {
-  for (const f of [markDone, openPreferences, quit, hideDropdown, getView, onViewChanged]) f.mockReset();
+  for (const f of [markDone, openPreferences, quit, hideDropdown, getView, onViewChanged, fitDropdown]) f.mockReset();
+  fitDropdown.mockResolvedValue();
   markDone.mockResolvedValue(view([]));
   openPreferences.mockResolvedValue();
   quit.mockResolvedValue();
@@ -77,17 +86,57 @@ describe("DropdownContent", () => {
       <DropdownContent
         view={view([
           person({ id: 1, name: "Ada" }),
-          person({ id: 2, name: "Bo", overdue: true }),
+          person({ id: 2, name: "Bo", overdue: true, suggestedEarlier: "2026-11-14" }),
+          person({ id: 4, name: "Di", overdue: true }),
           person({ id: 3, name: "Cy", due: false, notificationDate: "2026-12-14", nextTarget: "2026-12-19" }),
         ])}
       />,
     );
-    expect(screen.getAllByTestId("due-person")).toHaveLength(2);
+    expect(screen.getAllByTestId("due-person")).toHaveLength(3);
     expect(screen.getByText("Aim for Sat, Nov 21")).toBeTruthy();
-    expect(screen.getByText("Missed last time · aim for Sat, Nov 21")).toBeTruthy();
+    // A missed row names the day that went by (Done's "On the day suggested"), then the next.
+    const lines = [...document.querySelectorAll("[data-testid=due-person] .person-meta")].map((el) => el.textContent);
+    expect(lines).toContain("Missed Sat, Nov 14 · next Sat, Nov 21");
+    expect(lines).toContain("Missed · next Sat, Nov 21");
     expect(screen.getByRole("button", { name: "Mark Ada as done" })).toBeTruthy();
     expect(screen.getAllByTestId("upcoming-person")).toHaveLength(1);
-    expect(screen.getByText("Reminder in 4 weeks · Mon, Dec 14")).toBeTruthy();
+    expect(screen.getByText("In 4 weeks · Mon, Dec 14")).toBeTruthy();
+    // Five upcoming people or fewer: nothing more to see.
+    expect(screen.queryByRole("button", { name: /^All \d+ people/ })).toBeNull();
+  });
+
+  it("says a missed row's days without weekdays on iPhone, and aims for today when that's the next day", async () => {
+    const bo = person({ name: "Bo", overdue: true, suggestedEarlier: "2026-11-14" });
+    const read = (p: Person, today: string) => {
+      const { container } = render(<DropdownContent view={{ ...view([p]), today }} />);
+      const text = container.querySelector(".person-meta")!.textContent;
+      cleanup();
+      return text;
+    };
+    const line = (p: Person, today: string) => {
+      const long = read(p, today);
+      // The iPhone app's page.
+      document.documentElement.classList.add("phone-app");
+      const short = read(p, today);
+      document.documentElement.classList.remove("phone-app");
+      return { long, short };
+    };
+    expect(line(bo, "2026-11-18")).toEqual({
+      long: "Missed Sat, Nov 14 · next Sat, Nov 21",
+      short: "Missed Nov 14 · next Nov 21",
+    });
+    expect(line({ ...bo, nextTarget: "2026-11-21" }, "2026-11-21").long).toBe("Missed Sat, Nov 14 · aim for today");
+    expect(line(person({}), "2026-11-21").long).toBe("Aim for today");
+  });
+
+  it("offers the whole list when Coming up can't show everyone", async () => {
+    const later = Array.from({ length: 7 }, (_, i) =>
+      person({ id: 10 + i, name: `P${i}`, due: false, notificationDate: "2026-12-14", nextTarget: "2026-12-19" }),
+    );
+    render(<DropdownContent view={view([person({ id: 1, name: "Ada" }), ...later])} />);
+    expect(screen.getAllByTestId("upcoming-person")).toHaveLength(5);
+    await click(button("All 8 people…"));
+    expect(openPreferences).toHaveBeenCalledWith("people");
   });
 
   it("says when everyone is caught up", () => {
@@ -95,9 +144,11 @@ describe("DropdownContent", () => {
     expect(screen.getByText("You're all caught up.")).toBeTruthy();
   });
 
-  it("points a new user to Preferences", () => {
+  it("takes a new user to Settings to add people", async () => {
     render(<DropdownContent view={view([])} />);
     expect(screen.getByText("Nobody here yet")).toBeTruthy();
+    await click(button("Add people…"));
+    expect(openPreferences).toHaveBeenCalledWith("addPerson");
   });
 
   it("says where an unreadable file went", () => {
@@ -105,9 +156,9 @@ describe("DropdownContent", () => {
     expect(screen.getByRole("alert").textContent).toContain("friends.json.unreadable-1");
   });
 
-  it("opens Preferences and quits from the footer", async () => {
+  it("opens Settings and quits from the footer", async () => {
     render(<DropdownContent view={view([])} />);
-    await click(button("Preferences…"));
+    await click(button("Settings…"));
     expect(openPreferences).toHaveBeenCalledTimes(1);
     expect(quit).not.toHaveBeenCalled();
     await click(button("Quit Friendship Reminder"));
@@ -186,9 +237,9 @@ describe("DropdownContent focus after Done", () => {
   it("leaves focus where the user moved it", async () => {
     const { rerender } = render(<DropdownContent view={view([ADA, BO])} />);
     await pressDone("Ada");
-    button("Preferences…").focus();
+    button("Settings…").focus();
     rerender(<DropdownContent view={view([BO, notDue(ADA)])} />);
-    expect(document.activeElement).toBe(button("Preferences…"));
+    expect(document.activeElement).toBe(button("Settings…"));
   });
 
   it("leaves focus alone when Done fails, and shows the error in the row", async () => {
@@ -236,5 +287,68 @@ describe("Dropdown", () => {
     unmount();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(hideDropdown).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves between the buttons with the arrow keys, Home and End, from wherever focus is", async () => {
+    getView.mockResolvedValue(view([person({ id: 1, name: "Ada" }), person({ id: 2, name: "Bo" })]));
+    render(<Dropdown />);
+    await act(async () => {});
+    const key = (k: string) => fireEvent.keyDown(document.activeElement ?? window, { key: k });
+    // Nothing focused yet: Down starts at the first button, Up at the last.
+    key("ArrowDown");
+    expect(document.activeElement).toBe(button("Mark Ada as done"));
+    key("ArrowDown");
+    expect(document.activeElement).toBe(button("Mark Bo as done"));
+    key("ArrowDown");
+    expect(document.activeElement).toBe(button("Settings…"));
+    key("ArrowDown");
+    expect(document.activeElement).toBe(button("Quit Friendship Reminder"));
+    // The last stays the last.
+    key("ArrowDown");
+    expect(document.activeElement).toBe(button("Quit Friendship Reminder"));
+    key("ArrowUp");
+    expect(document.activeElement).toBe(button("Settings…"));
+    key("Home");
+    expect(document.activeElement).toBe(button("Mark Ada as done"));
+    key("End");
+    expect(document.activeElement).toBe(button("Quit Friendship Reminder"));
+  });
+
+  it("opens Settings on Command-comma and quits on Command-Q", async () => {
+    getView.mockResolvedValue(view([]));
+    render(<Dropdown />);
+    await act(async () => {});
+    fireEvent.keyDown(window, { key: ",", metaKey: true });
+    expect(openPreferences).toHaveBeenCalledTimes(1);
+    expect(quit).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "q", metaKey: true });
+    expect(quit).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes room for Done's question while it's open, and fits the list again after", async () => {
+    getView.mockResolvedValue(view([person({})]));
+    render(<Dropdown />);
+    await act(async () => {});
+    expect(fitDropdown).toHaveBeenLastCalledWith(0);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Mark Ada as done" }));
+    });
+    // The page's change watcher reports after the change.
+    await act(async () => {});
+    // jsdom lays nothing out: the question's own height, and the room round it.
+    expect(fitDropdown).toHaveBeenLastCalledWith(24);
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    });
+    await act(async () => {});
+    expect(fitDropdown).toHaveBeenLastCalledWith(0);
+  });
+
+  it("sends the window the height the list needs (the shell keeps it within its limits)", async () => {
+    getView.mockResolvedValue(view([]));
+    render(<Dropdown />);
+    await act(async () => {});
+    // jsdom lays nothing out.
+    expect(fitDropdown).toHaveBeenLastCalledWith(0);
   });
 });

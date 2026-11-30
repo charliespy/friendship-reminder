@@ -1,10 +1,29 @@
 /** Preferences › Blocked dates: trips and busy stretches where no reminder should land. */
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, type View } from "./api";
+import { api, type Blocked, type View } from "./api";
+import { UndoProvider, useOfferUndo } from "./components/UndoBar";
 import { formatRange } from "./date";
+import { successor } from "./successor";
+import { useFieldErrors } from "./useFieldErrors";
 import { useAction } from "./useView";
 
+/** The fields of the form, named as add_blocked's arguments (what an error's `field` says). */
+const BLOCKED_FIELDS = ["label", "start", "end"] as const;
+
+/** Finds a range's row again after Undo brings it back (with a new id): by its dates and label. */
+function rangeKey(b: { start: string; end: string; label: string }) {
+  return `${b.start}|${b.end}|${b.label}`;
+}
+
 export function BlockedPane({ view }: { view: View }) {
+  return (
+    <UndoProvider>
+      <BlockedDates view={view} />
+    </UndoProvider>
+  );
+}
+
+function BlockedDates({ view }: { view: View }) {
   const [start, setStart] = useState(view.today);
   const [end, setEnd] = useState(view.today);
   const [label, setLabel] = useState("");
@@ -17,18 +36,24 @@ export function BlockedPane({ view }: { view: View }) {
     setEnd(view.today);
   }, [view.today]);
   const remove = useAction();
+  const offerUndo = useOfferUndo();
+  // An add error shows under the field it is about, when the core says.
+  const errors = useFieldErrors(BLOCKED_FIELDS, add.error);
 
   // Remove takes away its row, and the focused button with it. Focus then goes to the Remove button
   // of the range that took its place (or the one before it, if it was the last), or to the form's
   // first field when no ranges are left, so keyboard users don't land back at the top of the window.
   const firstField = useRef<HTMLInputElement>(null);
   const removeButtons = useRef(new Map<number, HTMLButtonElement>());
-  const returnFocus = useRef<{ removed: number; next: number | null; finished: boolean } | null>(null);
+  const returnFocus = useRef<{ removed: number; next: number | null } | null>(null);
+  // The removal whose command has finished: the effect below waits for it as well as the new view.
+  const [finished, setFinished] = useState<{ removed: number } | null>(null);
   useEffect(() => {
     const target = returnFocus.current;
     // The new view can come before or after the command returns (the macOS app sends it first):
     // wait for both, so the Remove buttons are enabled again, and for a view without the range.
-    if (target === null || !target.finished || view.blocked.some((b) => b.id === target.removed)) return;
+    if (target === null || finished?.removed !== target.removed) return;
+    if (view.blocked.some((b) => b.id === target.removed)) return;
     returnFocus.current = null;
     // Only if focus was lost with the row; never take it from somewhere the user moved it.
     if (document.activeElement && document.activeElement !== document.body) return;
@@ -36,22 +61,30 @@ export function BlockedPane({ view }: { view: View }) {
     (next ?? firstField.current)?.focus();
   });
 
-  const removeRange = async (id: number) => {
+  const removeRange = async (range: Blocked) => {
+    const id = range.id;
     // Who takes its place: the next range, else the one before.
-    const index = view.blocked.findIndex((b) => b.id === id);
-    const next = view.blocked[index + 1] ?? view.blocked[index - 1];
-    const target = { removed: id, next: next?.id ?? null, finished: false };
+    const target = { removed: id, next: successor(view.blocked, [id]) };
     returnFocus.current = target;
-    const ok = await remove.run(() => api.deleteBlocked(id));
+    const answer = await remove.runFor(() => api.deleteBlocked(id));
+    const ok = answer !== undefined;
+    if (ok) {
+      // The core adds it back as it was.
+      offerUndo(answer, {
+        message: `Removed ${range.label || formatRange(range.start, range.end, view.today)}`,
+        focus: `[data-range="${CSS.escape(rangeKey(range))}"] button`,
+      });
+    }
     if (returnFocus.current !== target) return;
-    // Finished: the busy state clearing re-renders the pane, which runs the effect above.
-    if (ok) target.finished = true;
+    // Finished: the effect above moves focus once the new view is in too.
+    if (ok) setFinished({ removed: id });
     else returnFocus.current = null;
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (await add.run(() => api.addBlocked({ start, end, label: label.trim() }))) {
+    const ok = await add.run(() => errors.watch(() => api.addBlocked({ start, end, label: label.trim() })));
+    if (ok) {
       // Back to a fresh form: today's dates, which follow the calendar again until touched.
       setLabel("");
       setStart(view.today);
@@ -70,55 +103,61 @@ export function BlockedPane({ view }: { view: View }) {
       </header>
 
       <form className="card form-card" onSubmit={submit} aria-label="Add blocked dates" noValidate>
-        <div className="form-row">
-          <label className="field grow">
-            <span>What</span>
-            <input
-              ref={firstField}
-              className="input"
-              value={label}
-              maxLength={100}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="Trip, busy week…"
-            />
-          </label>
-          <label className="field">
-            <span>From</span>
-            <input
-              className="input"
-              type="date"
-              value={start}
-              min="1900-01-01"
-              max="2200-12-31"
-              onChange={(e) => {
-                touched.current = true;
-                setStart(e.target.value);
-                if (e.target.value > end) setEnd(e.target.value);
-              }}
-            />
-          </label>
-          <label className="field">
-            <span>To</span>
-            <input
-              className="input"
-              type="date"
-              value={end}
-              min={start}
-              max="2200-12-31"
-              onChange={(e) => ((touched.current = true), setEnd(e.target.value))}
-            />
-          </label>
-        </div>
-        {add.error && (
-          <p className="error" role="alert">
-            {add.error}
-          </p>
-        )}
-        <div className="form-actions">
-          <button type="submit" className="btn btn-primary" disabled={add.busy || !start || !end}>
+        <div className="form-row blocked-fields">
+          <div className="field-wrap field-label">
+            <label className="field">
+              <span>Name (optional)</span>
+              <input
+                ref={firstField}
+                className="input"
+                value={label}
+                maxLength={100}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Trip, busy week…"
+                {...errors.describe("label")}
+              />
+            </label>
+            {errors.under("label")}
+          </div>
+          <div className="field-wrap">
+            <label className="field">
+              <span>From</span>
+              <input
+                className="input"
+                type="date"
+                value={start}
+                min="1900-01-01"
+                max="2200-12-31"
+                onChange={(e) => {
+                  touched.current = true;
+                  setStart(e.target.value);
+                  if (e.target.value > end) setEnd(e.target.value);
+                }}
+                {...errors.describe("start")}
+              />
+            </label>
+            {errors.under("start")}
+          </div>
+          <div className="field-wrap">
+            <label className="field">
+              <span>To</span>
+              <input
+                className="input"
+                type="date"
+                value={end}
+                min={start}
+                max="2200-12-31"
+                onChange={(e) => ((touched.current = true), setEnd(e.target.value))}
+                {...errors.describe("end")}
+              />
+            </label>
+            {errors.under("end")}
+          </div>
+          <button type="submit" className="btn btn-primary blocked-submit" disabled={add.busy || !start || !end}>
             Block dates
           </button>
         </div>
+        {errors.rest}
       </form>
 
       {remove.error && (
@@ -137,13 +176,16 @@ export function BlockedPane({ view }: { view: View }) {
             const past = b.end < view.today;
             const range = formatRange(b.start, b.end, view.today);
             return (
-              <li className="list-row" key={b.id} data-testid="blocked-row">
+              <li className="list-row blocked-row" key={b.id} data-testid="blocked-row" data-range={rangeKey(b)}>
                 <div className="person-text">
-                  <div className="person-name">{b.label || "Blocked"}</div>
-                  <div className="person-meta">
-                    {range}
-                    {past && " · over"}
-                  </div>
+                  {/* Unnamed: the dates are its name. */}
+                  <div className="person-name">{b.label || range}</div>
+                  {(b.label || past) && (
+                    <div className="person-meta">
+                      {b.label ? range : "Over"}
+                      {b.label && past && " · over"}
+                    </div>
+                  )}
                 </div>
                 <button
                   ref={(el) => {
@@ -152,7 +194,7 @@ export function BlockedPane({ view }: { view: View }) {
                   }}
                   className="btn btn-quiet btn-sm"
                   disabled={remove.busy}
-                  onClick={() => removeRange(b.id)}
+                  onClick={() => removeRange(b)}
                   aria-label={`Remove ${b.label || "blocked dates"} ${range}`}
                 >
                   Remove

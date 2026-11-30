@@ -30,6 +30,11 @@ export interface Person {
   suggestedToday: boolean;
   /** The earliest day Done takes. */
   earliestDone: IsoDate;
+  /**
+   * The day Done's "Another day" starts on: the day suggested when it went by, else yesterday. Null
+   * when today is the only day Done takes (in touch today already).
+   */
+  anotherDay: IsoDate | null;
 }
 
 export interface Blocked {
@@ -60,6 +65,8 @@ export interface View {
   unreadableFile: string | null;
   /** The guide's steps still ahead, in the order they come; empty once the guide is over. */
   guideLeft: GuideStep[];
+  /** "Not now" was pressed twice on the offer to turn on notifications, on this device: it stays away. */
+  notificationsDeclined: boolean;
 }
 
 /** A card in the address book, as the picker shows it. */
@@ -85,12 +92,24 @@ export type ContactList =
   | { status: "notAsked" }
   | { status: "denied" };
 
-/** Whether the app may send notifications. Only the iPhone can answer "notAsked": it asks when the user turns reminders on. */
+/** Whether the app may send notifications. Only the iPhone can answer "notAsked": it asks when the user turns notifications on. */
 export type NotificationAccess = "allowed" | "notAsked" | "denied";
 
 export interface ApiError {
   kind: "invalid" | "storage" | "badCall";
   message: string;
+  /** The input it is about, named as the command's argument ("name", "lastConnected", "end"…). */
+  field?: string;
+}
+
+/** The field an error is about, if it names one. */
+export function errorField(e: unknown): string | null {
+  return e && typeof e === "object" && "field" in e && typeof e.field === "string" ? e.field : null;
+}
+
+/** What kind of error a command failed with, when it says (`ApiError.kind`). */
+export function errorKind(e: unknown): ApiError["kind"] | null {
+  return e && typeof e === "object" && "kind" in e && typeof e.kind === "string" ? (e.kind as ApiError["kind"]) : null;
 }
 
 export function errorMessage(e: unknown): string {
@@ -118,14 +137,29 @@ export type Account =
 /** Sent to every window after any change, with the new view. */
 export const VIEW_CHANGED = "view-changed";
 
-/** Sent to the windows when a link from a contact card opened the app on someone. */
-export const SHOW_PERSON = "show-person";
+/** Sent to the windows when a link from a contact card opened the app on someone, or the dropdown asked for a pane. */
+export const SHOW_REQUEST = "show-request";
+
+/** Where the Settings window was asked to open (Mac), on People. */
+export type ShowPane = "people" | "addPerson";
+
+/**
+ * What a window was asked to show: the person a contact card's link opened the app on, a card whose
+ * person isn't in the list any more, or (from the dropdown) People or its Add person.
+ */
+export type ShowRequest = { show: "person"; id: number } | { show: "missingPerson" } | { show: ShowPane };
 
 /** Sent to every window when the account changes, with the new account. */
 export const ACCOUNT_CHANGED = "account-changed";
 
-function call(cmd: string, args: Record<string, unknown> = {}): Promise<View> {
-  return invoke<View>("call", { cmd, args });
+/**
+ * What a command answers: the new view (every window gets it too) and, when its change can be taken
+ * back (a Done, removing blocked dates), the token for `api.undo`: the caller's alone.
+ */
+export type Answer = View & { undoToken?: number };
+
+function call(cmd: string, args: Record<string, unknown> = {}): Promise<Answer> {
+  return invoke<Answer>("call", { cmd, args });
 }
 
 export const api = {
@@ -137,6 +171,11 @@ export const api = {
   deletePeople: (ids: number[]) => call("delete_people", { ids }),
   /** `on` is the day you were in touch; today when left out. */
   markDone: (id: number, on?: IsoDate) => call("mark_done", on ? { id, on } : { id }),
+  /**
+   * Takes back the change a view's `undoToken` names (a Done, removing blocked dates), as the core
+   * kept it. Refused when it can't be any more (the person changed since, say).
+   */
+  undo: (token: number) => call("undo", { token }),
   addBlocked: (b: { start: IsoDate; end: IsoDate; label: string }) => call("add_blocked", b),
   deleteBlocked: (id: number) => call("delete_blocked", { id }),
   /** The day setting, with the days for Custom day saved in the same change when given. */
@@ -145,6 +184,8 @@ export const api = {
   setNotifications: (on: boolean) => call("set_notifications", { on }),
   /** A step of the first-run guide is behind you (done or skipped). */
   finishGuide: (step: GuideStep) => call("finish_guide", { step }),
+  /** "Not now" on the offer to turn on notifications: after the second, it stays away. */
+  notifyLater: () => call("notify_later"),
   /** The cards in Contacts. Asks for access only when `ask` (after the app explained why). */
   listContacts: (ask: boolean) => invoke<ContactList>("list_contacts", { ask }),
   /**
@@ -152,6 +193,13 @@ export const api = {
    * answers the cards, with those just shared as `picked`.
    */
   shareMoreContacts: () => invoke<ContactList>("share_more_contacts"),
+  /**
+   * Contacts turned off: opens the settings that turn it on (the app's page in iOS Settings, and once the user is back
+   * answers the cards; on the Mac, System Settings › Privacy & Security › Contacts, answering at once).
+   */
+  openContactsSettings: () => invoke<ContactList>("open_contacts_settings"),
+  /** iPhone: opens the app's page in iOS Settings, and resolves once the user comes back. */
+  openAppSettings: () => invoke<void>("open_app_settings"),
   /**
    * Adds the people picked in Contacts, each with their own frequency, in touch today, and links each to their card (on this device,
    * and with a link on the card the other devices find).
@@ -163,8 +211,11 @@ export const api = {
   allowNotifications: () => invoke<NotificationAccess>("allow_notifications"),
   getLaunchAtLogin: () => invoke<boolean>("get_launch_at_login"),
   setLaunchAtLogin: (on: boolean) => invoke<boolean>("set_launch_at_login", { on }),
-  openPreferences: () => invoke<void>("open_preferences"),
+  /** Opens the Settings window (on the Mac), at People or its Add person when `show` says so. */
+  openPreferences: (show?: ShowPane) => invoke<void>("open_preferences", show ? { show } : {}),
   hideDropdown: () => invoke<void>("hide_dropdown"),
+  /** Fits the menu bar list's window to a list `height` tall; answers the height it got (within limits). */
+  fitDropdown: (height: number) => invoke<number>("fit_dropdown", { height }),
   quit: () => invoke<void>("quit"),
   onViewChanged: (f: (v: View) => void): Promise<UnlistenFn> => listen<View>(VIEW_CHANGED, (e) => f(e.payload)),
   getAccount: () => invoke<Account>("get_account"),
@@ -176,9 +227,9 @@ export const api = {
   /** Stops sign-in `attempt`, even one that hasn't started waiting for the browser yet. */
   cancelSignIn: (attempt: string) => invoke<Account>("cancel_sign_in", { attempt }),
   signOut: () => invoke<Account>("sign_out"),
-  /** The person a link from a contact card opened the app on, once (null when none is waiting). */
-  takeShownPerson: () => invoke<number | null>("take_shown_person"),
-  onShowPerson: (f: () => void): Promise<UnlistenFn> => listen(SHOW_PERSON, () => f()),
+  /** What this window was asked to show (a link from a contact card, say), once (null when nothing is waiting). */
+  takeShowRequest: () => invoke<ShowRequest | null>("take_show_request"),
+  onShowRequest: (f: () => void): Promise<UnlistenFn> => listen(SHOW_REQUEST, () => f()),
   onAccountChanged: (f: (a: Account) => void): Promise<UnlistenFn> =>
     listen<Account>(ACCOUNT_CHANGED, (e) => f(e.payload)),
 };

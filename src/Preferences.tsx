@@ -1,10 +1,10 @@
-/** The Preferences window: People, Blocked dates and Settings. */
-import { type KeyboardEvent, useState } from "react";
+/** The Settings window (the file keeps its old name): People, Blocked dates and General. */
+import { type KeyboardEvent, useEffect, useState } from "react";
 import { BlockedPane } from "./BlockedPane";
 import { WithGuide } from "./Guide";
 import { PeoplePane } from "./PeoplePane";
 import { SettingsPane } from "./SettingsPane";
-import { useShownPerson } from "./useShownPerson";
+import { useShowRequest } from "./useShowRequest";
 import { useView } from "./useView";
 
 type Tab = "people" | "blocked" | "settings";
@@ -12,14 +12,31 @@ type Tab = "people" | "blocked" | "settings";
 const TABS: { id: Tab; title: string }[] = [
   { id: "people", title: "People" },
   { id: "blocked", title: "Blocked dates" },
-  { id: "settings", title: "Settings" },
+  { id: "settings", title: "General" },
 ];
 
 export function Preferences() {
   const { view, loadError } = useView();
   const [tab, setTab] = useState<Tab>("people");
-  // A link from a contact card: People, at that person.
-  const shown = useShownPerson(() => setTab("people"));
+  // A link from a contact card: People, at that person. The dropdown's "Add people…" goes to People
+  // with Add person focused.
+  const [focusAdd, setFocusAdd] = useState(0);
+  const shown = useShowRequest((request) => {
+    setTab("people");
+    if (request.show === "addPerson") setFocusAdd((n) => n + 1);
+  });
+  // As in System Settings, the selected row turns grey while the window isn't the one in front.
+  const [active, setActive] = useState(() => document.hasFocus());
+  useEffect(() => {
+    const on = () => setActive(true);
+    const off = () => setActive(false);
+    window.addEventListener("focus", on);
+    window.addEventListener("blur", off);
+    return () => {
+      window.removeEventListener("focus", on);
+      window.removeEventListener("blur", off);
+    };
+  }, []);
   const due = view?.people.filter((p) => p.due).length ?? 0;
 
   // A vertical tab list: Up and Down move to the previous and next tab (wrapping round), Home and
@@ -30,11 +47,15 @@ export function Preferences() {
     const at = TABS.findIndex((t) => `tab-${t.id}` === (e.target as HTMLElement).id);
     if (at < 0) return;
     const to =
-      e.key === "ArrowDown" ? (at + 1) % TABS.length
-      : e.key === "ArrowUp" ? (at - 1 + TABS.length) % TABS.length
-      : e.key === "Home" ? 0
-      : e.key === "End" ? TABS.length - 1
-      : null;
+      e.key === "ArrowDown"
+        ? (at + 1) % TABS.length
+        : e.key === "ArrowUp"
+          ? (at - 1 + TABS.length) % TABS.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? TABS.length - 1
+              : null;
     if (to === null) return;
     e.preventDefault();
     const next = TABS[to]!.id;
@@ -43,8 +64,8 @@ export function Preferences() {
   };
 
   const prefs = (
-    <div className="prefs">
-      <nav className="sidebar" aria-label="Preferences">
+    <div className={active ? "prefs" : "prefs is-inactive"}>
+      <nav className="sidebar" aria-label="Settings">
         <h1 className="wordmark">Friendship Reminder</h1>
         <div role="tablist" aria-orientation="vertical" onKeyDown={onTabKey}>
           {TABS.map((t) => (
@@ -73,7 +94,8 @@ export function Preferences() {
       <main className="pane">
         {view?.unreadableFile && (
           <p className="banner" role="alert">
-            Your saved list couldn't be read, so Friendship Reminder started fresh. The old file is at {view.unreadableFile}.
+            Your saved list couldn't be read, so Friendship Reminder started fresh. The old file was kept at{" "}
+            <span className="file-path">{view.unreadableFile}</span>.
           </p>
         )}
         {!view ? (
@@ -83,15 +105,9 @@ export function Preferences() {
         ) : (
           // Every pane stays mounted, so switching tabs keeps a half-filled form and a selection.
           TABS.map((t) => (
-            <div
-              key={t.id}
-              id={`pane-${t.id}`}
-              role="tabpanel"
-              aria-labelledby={`tab-${t.id}`}
-              hidden={tab !== t.id}
-            >
+            <div key={t.id} id={`pane-${t.id}`} role="tabpanel" aria-labelledby={`tab-${t.id}`} hidden={tab !== t.id}>
               {t.id === "people" ? (
-                <PeoplePane view={view} shown={shown} />
+                <PeoplePane view={view} shown={shown} focusAdd={focusAdd} />
               ) : t.id === "blocked" ? (
                 <BlockedPane view={view} />
               ) : (

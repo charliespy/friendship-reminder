@@ -16,7 +16,7 @@ Friendship Reminder account, so your Mac and iPhone show the same list.
   <img src="docs/screenshots/dropdown-dark.png" width="300" alt="The same dropdown in dark mode">
 </p>
 <p>
-  <img src="docs/screenshots/preferences-people.png" width="600" alt="Preferences, People: everyone you keep up with, how often, and when their next reminder comes">
+  <img src="docs/screenshots/preferences-people.png" width="600" alt="Settings, People: everyone you keep up with, how often, and when their next reminder comes">
 </p>
 
 <p>
@@ -36,7 +36,7 @@ The people in these screenshots are made up.
    0.1.2 weren't: macOS blocks their first launch until you click **Open Anyway** in
    **System Settings → Privacy & Security**.)
 4. Friendship Reminder appears in the menu bar and the Dock. Click the menu bar icon to see who's due;
-   click the Dock icon or open **Preferences** to add people.
+   click the Dock icon or open **Settings** to add people.
 
 Requires macOS 13 (Ventura) or newer.
 
@@ -93,10 +93,10 @@ where the phone does:
   check every minute like the Mac app. Whenever the list changes, it hands iOS the coming
   reminders (up to 60), each for 9:00 in the morning of its day. Reminders from earlier days count
   as sent: the person shows in Today instead.
-- **Notifications are asked for when you turn reminders on**, not at launch: once the list has
-  people, Today shows a card that says what reminders are, and iOS asks after you tap Turn on
-  reminders on that card or on the first-run guide's last page ("You're set"), or Allow
-  notifications in Settings.
+- **Notifications are asked for when you turn them on**, not at launch: once the list has
+  people, Today shows a card that says what they are, and iOS asks after you tap Turn on
+  notifications on that card or on the first-run guide's last page ("You're set"), or Allow
+  notifications in Settings. After a second Not now the card stays away, leaving it to Settings.
 - **Sign in with Apple is Apple's own sheet** (`ASAuthorizationController`, in
   `src-tauri/plugins/phone-sheets`). It hands the app an identity token, which Supabase trades for a
   session, so add the iPhone app's ID (`io.github.charliespy.friends`) to the Apple provider's
@@ -142,7 +142,7 @@ commit. They all have to pass before anything reaches `main`; CONTRIBUTING.md ex
 
 - Each person has a frequency. The next day to aim for is their last contact plus that many
   days, moved forward past blocked dates and to an allowed day: weekends only, weekdays only,
-  or the days of the week you picked under **Custom day**.
+  or the days of the week you picked under **Custom days**.
 - When the day to aim for is a Saturday or Sunday, the reminder comes on the Monday before, so
   there's time to plan. A weekday is reminded on the day itself.
 - Mark someone **Done** from the menu bar when you've been in touch. Friendship Reminder asks when: on the
@@ -150,7 +150,7 @@ commit. They all have to pass before anything reaches `main`; CONTRIBUTING.md ex
   day is scheduled from that day.
 - If the day passes without **Done**, Friendship Reminder keeps them in the list. It counts the day as
   missed only once the rest of that weekend (under weekends only) or that week (under weekdays
-  only) is over too; under Custom day, just that day. Then it aims for the next run of
+  only) is over too; under Custom days, just that day. Then it aims for the next run of
   allowed days, past any blocked dates.
 
 ## Contributing

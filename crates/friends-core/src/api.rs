@@ -4,6 +4,7 @@
 //! code the app runs. Every command answers with the whole [`View`], so the UI never has to work out a
 //! schedule itself.
 
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::PathBuf;
 
@@ -11,7 +12,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{Blocked, Data, Guide, NewPerson, Person, Settings};
+use crate::model::{BeforeDone, Blocked, Data, Field, Guide, NewPerson, Person, Settings};
 use crate::schedule::{DaySet, DayToggle};
 use crate::store::{Loaded, Store};
 use crate::sync::Changes;
@@ -30,6 +31,28 @@ pub struct View {
     /// The guide's steps still ahead, in the order they come; empty once the guide is over (the app
     /// shows itself then).
     pub guide_left: Vec<GuideStep>,
+    /// "Not now" was pressed twice on the offer to turn on notifications, on this device: it stays
+    /// away (Settings still has the switch).
+    pub notifications_declined: bool,
+}
+
+/// What a command answers its caller: the new view, and when the command made a change Undo can
+/// take back (a Done, removing blocked dates), the token for `undo`. The token is the caller's
+/// alone: the other windows get only the view.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Answer {
+    #[serde(flatten)]
+    pub view: View,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo_token: Option<u64>,
+}
+
+impl std::ops::Deref for Answer {
+    type Target = View;
+    fn deref(&self) -> &View {
+        &self.view
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -46,6 +69,10 @@ pub struct PersonView {
     pub suggested_today: bool,
     /// The earliest day Done takes (see `Person::earliest_done`).
     pub earliest_done: NaiveDate,
+    /// The day Done's "Another day" starts on: the day suggested when it went by, else yesterday
+    /// (today has its own answer), always after the last time in touch (Done on that day again
+    /// changes nothing). Left out when there's no such day (in touch yesterday or today).
+    pub another_day: Option<NaiveDate>,
 }
 
 /// Why a command failed, with a message fit to show the user.
@@ -54,6 +81,9 @@ pub struct PersonView {
 pub struct ApiError {
     pub kind: ErrorKind,
     pub message: String,
+    /// The input the error is about (an `Invalid` one), so the UI shows it under that field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<Field>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -72,6 +102,7 @@ impl ApiError {
         ApiError {
             kind,
             message: message.into(),
+            field: None,
         }
     }
 }
@@ -179,6 +210,12 @@ struct DoneArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct UndoArgs {
+    token: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OnArgs {
     on: bool,
 }
@@ -237,10 +274,7 @@ pub fn bookings(plan: &[Planned], now: NaiveDateTime) -> Vec<Booking> {
 /// What a reminder about `person` says.
 pub fn reminder_text(person: &Person) -> String {
     if person.overdue {
-        format!(
-            "You meant to reach out to {} — there's still time this round.",
-            person.name
-        )
+        format!("Still a good time to reach out to {}.", person.name)
     } else {
         format!("It's time to reach out to {}.", person.name)
     }
@@ -253,6 +287,71 @@ pub struct App {
     unreadable_file: Option<PathBuf>,
     /// The time now, in milliseconds since 1970, to stamp changes with (see [`crate::sync`]).
     clock: fn() -> i64,
+    /// The changes Undo can take back, by token, in this run of the app, with when they were made
+    /// (`clock`). Not saved: Undo is offered for a few seconds only.
+    undoable: HashMap<u64, (i64, Undoable)>,
+    /// The last token handed out.
+    last_token: u64,
+    /// The blocked ranges Undo put back in this run of the app (not ranges added again by hand).
+    put_back: HashSet<u64>,
+}
+
+/// The blocked ranges in date order: the same ranges in another order (one put back by Undo, or
+/// reordered by a sync) are the same rules.
+fn sorted_ranges(d: &Data) -> Vec<crate::schedule::BlockedRange> {
+    let mut ranges = d.ranges();
+    ranges.sort_by_key(|r| (r.start, r.end));
+    ranges
+}
+
+/// How many recent changes stay undoable (Undo is offered for a few seconds, one at a time).
+const UNDOABLE: u64 = 20;
+
+/// How long a change stays undoable, in milliseconds: far longer than Undo is offered, so only a
+/// forgotten offer (a window hidden with it held open) runs out.
+const UNDO_FOR_MS: i64 = 10 * 60 * 1000;
+
+/// What a command did that Undo cares about, kept only once the command's change is saved.
+#[derive(Default)]
+struct Outcome {
+    /// A change Undo can take back.
+    undoable: Option<Undoable>,
+    /// The token an `undo` used up (an undo that wasn't saved can be tried again).
+    used: Option<u64>,
+    /// A blocked range an `undo` put back.
+    put_back: Option<u64>,
+}
+
+/// A change Undo can take back.
+enum Undoable {
+    /// A Done: the day it recorded, the person's schedule before it, and the rules that schedule was
+    /// worked out under (put back under other rules, it could land on a blocked day).
+    Done {
+        id: u64,
+        done: NaiveDate,
+        before: BeforeDone,
+        rule: crate::schedule::DayRule,
+        ranges: Vec<crate::schedule::BlockedRange>,
+    },
+    /// Blocked dates removed: added back as they were, the same dates and label, everyone's
+    /// schedule comes out as before. (A new row: the removed one is gone on every device.)
+    RemovedBlocked {
+        start: NaiveDate,
+        end: NaiveDate,
+        label: String,
+        /// The ranges just like it that stayed: one like it that isn't among them, and that no Undo
+        /// put back, was added again meanwhile (by hand, or from another device).
+        others: Vec<u64>,
+    },
+}
+
+/// The ids of the blocked ranges with these dates and this label.
+fn alike(d: &Data, start: NaiveDate, end: NaiveDate, label: &str) -> Vec<u64> {
+    d.blocked
+        .iter()
+        .filter(|b| b.start == start && b.end == end && b.label == label)
+        .map(|b| b.id)
+        .collect()
 }
 
 impl App {
@@ -273,6 +372,9 @@ impl App {
             data,
             unreadable_file,
             clock: crate::now_ms,
+            undoable: HashMap::new(),
+            last_token: 0,
+            put_back: HashSet::new(),
         })
     }
 
@@ -291,12 +393,27 @@ impl App {
             .people
             .iter()
             .map(|p| (p, p.suggested_day(today)))
-            .map(|(p, suggested)| PersonView {
-                person: p.clone(),
-                due: p.is_due(today),
-                suggested_earlier: suggested.filter(|d| *d < today),
-                suggested_today: suggested == Some(today),
-                earliest_done: p.earliest_done(today),
+            .map(|(p, suggested)| {
+                let suggested_earlier = suggested.filter(|d| *d < today);
+                let earliest_done = p.earliest_done(today);
+                let yesterday = today.pred_opt().unwrap_or(today);
+                PersonView {
+                    person: p.clone(),
+                    due: p.is_due(today),
+                    suggested_earlier,
+                    suggested_today: suggested == Some(today),
+                    earliest_done,
+                    another_day: {
+                        // A day that changes something: after the last time in touch (Done on
+                        // that day again does nothing), and before today (it has its own answer).
+                        let first = earliest_done.succ_opt().unwrap_or(earliest_done);
+                        (first <= yesterday).then(|| {
+                            suggested_earlier
+                                .unwrap_or(yesterday)
+                                .clamp(first, yesterday)
+                        })
+                    },
+                }
             })
             .collect();
         people.sort_by_cached_key(|p| {
@@ -312,6 +429,7 @@ impl App {
             blocked: self.data.blocked.clone(),
             settings: self.data.settings.clone(),
             guide_left: guide_left(&self.data.guide),
+            notifications_declined: self.data.guide.notify_later >= 2,
             unreadable_file: self.unreadable_file.as_ref().map(|p| {
                 // Shown in the app, where it may end up in a screenshot for a bug report.
                 crate::hide_home(&p.display().to_string(), crate::home_dir().as_deref())
@@ -321,7 +439,7 @@ impl App {
 
     /// Runs one command and saves. If the change can't be saved, it is undone, so what the app shows
     /// always matches the file.
-    pub fn call(&mut self, cmd: &str, a: Value, today: NaiveDate) -> Result<View, ApiError> {
+    pub fn call(&mut self, cmd: &str, a: Value, today: NaiveDate) -> Result<Answer, ApiError> {
         // Catch up first, so the view is right even before the regular check has run today. Catching up
         // can always be worked out again, so if saving it fails the app keeps going and the next save
         // writes it.
@@ -329,28 +447,63 @@ impl App {
             let _ = self.store.save(&self.data);
         }
         let before = self.data.clone();
-        let result = self.apply(cmd, a, today);
-        if let Err(e) = result {
-            self.data = before;
-            return Err(e);
-        }
+        let outcome = match self.apply(cmd, a, today) {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                self.data = before;
+                return Err(e);
+            }
+        };
         self.data.settle_guide();
         self.data.stamp(&before, (self.clock)());
         if self.data != before {
             if let Err(e) = self.store.save(&self.data) {
                 self.data = before;
+                // The system's words go to the log; the window gets what to do.
+                eprintln!("friends: couldn't save: {e}");
                 return Err(ApiError::new(
                     ErrorKind::Storage,
-                    format!("Couldn't save your changes: {e}"),
+                    "Couldn't save your changes. Check that there's free space, then try again.",
                 ));
             }
         }
-        Ok(self.view(today))
+        // Only a change that was kept can be undone, and only one that changed something; an undo
+        // that wasn't kept can be tried again.
+        if let Some(used) = outcome.used {
+            self.undoable.remove(&used);
+        }
+        if let Some(id) = outcome.put_back {
+            self.put_back.insert(id);
+        }
+        // Only ranges still there can matter to an Undo still offered.
+        let blocked = &self.data.blocked;
+        self.put_back
+            .retain(|id| blocked.iter().any(|b| b.id == *id));
+        let mut undo_token = None;
+        if let Some(change) = outcome.undoable {
+            if self.data != before {
+                self.last_token += 1;
+                self.undoable
+                    .insert(self.last_token, ((self.clock)(), change));
+                let oldest = self.last_token.saturating_sub(UNDOABLE);
+                self.undoable.retain(|t, _| *t > oldest);
+                undo_token = Some(self.last_token);
+            }
+        }
+        Ok(Answer {
+            view: self.view(today),
+            undo_token,
+        })
     }
 
-    fn apply(&mut self, cmd: &str, a: Value, today: NaiveDate) -> Result<(), ApiError> {
-        let invalid = |e: crate::model::Invalid| ApiError::new(ErrorKind::Invalid, e.0);
+    fn apply(&mut self, cmd: &str, a: Value, today: NaiveDate) -> Result<Outcome, ApiError> {
+        let invalid = |e: crate::model::Invalid| ApiError {
+            kind: ErrorKind::Invalid,
+            message: e.message,
+            field: e.field,
+        };
         let d = &mut self.data;
+        let mut outcome = Outcome::default();
         match cmd {
             "get_view" => {
                 args::<serde_json::Map<String, Value>>(cmd, a)?;
@@ -364,6 +517,10 @@ impl App {
                 let p: PeopleArgs = args(cmd, a)?;
                 d.add_people(&p.people, p.last_connected, today)
                     .map_err(invalid)?;
+            }
+            "notify_later" => {
+                args::<serde_json::Map<String, Value>>(cmd, a)?;
+                d.guide.notify_later = d.guide.notify_later.saturating_add(1);
             }
             "finish_guide" => {
                 let p: GuideArgs = args(cmd, a)?;
@@ -391,7 +548,62 @@ impl App {
             }
             "mark_done" => {
                 let p: DoneArgs = args(cmd, a)?;
+                let before = d.person(p.id).map(BeforeDone::from);
                 d.mark_done(p.id, p.on, today).map_err(invalid)?;
+                if let (Some(before), Some(now)) = (before, d.person(p.id)) {
+                    outcome.undoable = Some(Undoable::Done {
+                        id: p.id,
+                        done: now.last_connected,
+                        before,
+                        rule: d.settings.rule(),
+                        ranges: sorted_ranges(d),
+                    });
+                }
+            }
+            "undo" => {
+                let p: UndoArgs = args(cmd, a)?;
+                let now = (self.clock)();
+                let fresh = self
+                    .undoable
+                    .get(&p.token)
+                    .filter(|(made, _)| now.saturating_sub(*made) <= UNDO_FOR_MS);
+                match fresh.map(|(_, change)| change) {
+                    None => return Err(ApiError::new(ErrorKind::Invalid, "That can't be undone.")),
+                    Some(Undoable::Done {
+                        id,
+                        done,
+                        before,
+                        rule,
+                        ranges,
+                    }) => {
+                        if *rule != d.settings.rule() || *ranges != sorted_ranges(d) {
+                            let name = d.person(*id).map_or("them", |x| x.name.as_str());
+                            return Err(ApiError::new(
+                                ErrorKind::Invalid,
+                                format!(
+                                    "Your days or blocked dates changed since, so this can't be undone. Edit {name} instead."
+                                ),
+                            ));
+                        }
+                        d.undo_done(*id, *done, before, today).map_err(invalid)?;
+                    }
+                    Some(Undoable::RemovedBlocked {
+                        start,
+                        end,
+                        label,
+                        others,
+                    }) => {
+                        // Added again meanwhile (by hand, or from another device): back already.
+                        let again = alike(d, *start, *end, label)
+                            .into_iter()
+                            .any(|id| !others.contains(&id) && !self.put_back.contains(&id));
+                        if !again {
+                            let id = d.add_blocked(*start, *end, label, today).map_err(invalid)?;
+                            outcome.put_back = Some(id);
+                        }
+                    }
+                }
+                outcome.used = Some(p.token);
             }
             "add_blocked" => {
                 let p: BlockedArgs = args(cmd, a)?;
@@ -400,7 +612,17 @@ impl App {
             }
             "delete_blocked" => {
                 let p: IdArgs = args(cmd, a)?;
-                d.delete_blocked(p.id, today);
+                let removed = d.blocked.iter().find(|b| b.id == p.id).cloned();
+                if d.delete_blocked(p.id, today) {
+                    if let Some(b) = removed {
+                        outcome.undoable = Some(Undoable::RemovedBlocked {
+                            others: alike(d, b.start, b.end, &b.label),
+                            start: b.start,
+                            end: b.end,
+                            label: b.label,
+                        });
+                    }
+                }
             }
             "set_day_toggle" => {
                 let p: ToggleArgs = args(cmd, a)?;
@@ -418,7 +640,7 @@ impl App {
                 ))
             }
         }
-        Ok(())
+        Ok(outcome)
     }
 
     /// Adds the people picked in Contacts, in touch `today` (see [`Data::add_people`]), and answers
@@ -432,7 +654,7 @@ impl App {
     ) -> Result<(View, Vec<(String, String)>), ApiError> {
         let last_id = self.data.last_id;
         let args = serde_json::json!({ "people": people, "lastConnected": today });
-        let view = self.call("add_people", args, today)?;
+        let view = self.call("add_people", args, today)?.view;
         let links = self
             .data
             .people
@@ -450,6 +672,9 @@ impl App {
     pub fn sync_start(&mut self, owner: &str) -> io::Result<Changes> {
         if self.data.belongs_to_another_account(owner) {
             self.store.save_copy(&self.data, "other-account")?;
+            // Nothing from the list being put aside may be taken back into the new account's.
+            self.undoable.clear();
+            self.put_back.clear();
         }
         let before = self.data.clone();
         let changes = self.data.sync_start(owner);
@@ -556,5 +781,19 @@ impl App {
         } else {
             Vec::new()
         })
+    }
+}
+
+/// The menu bar list's window height, in points, for a list that needs `wanted`: between the least
+/// (a short list isn't a sliver) and the most (past which the list scrolls). The browser preview's
+/// frame takes the same answer, so both stay alike.
+pub fn dropdown_height(wanted: f64) -> f64 {
+    const LEAST: f64 = 220.0;
+    // The window's height in tauri.conf.json, which it opens at.
+    const MOST: f64 = 520.0;
+    if wanted.is_finite() {
+        wanted.clamp(LEAST, MOST)
+    } else {
+        MOST
     }
 }

@@ -21,3 +21,6 @@ supabase/.temp/
 # Impeccable scratch: decision sketches and review captures
 .impeccable/mocks/
 .impeccable/review/
+
+# impeccable critique snapshots name local paths: keep them out of this public repo.
+.impeccable/critique/

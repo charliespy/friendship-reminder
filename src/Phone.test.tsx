@@ -13,8 +13,8 @@ vi.mock("./api", async (orig) => ({
     getLaunchAtLogin: () => getLaunchAtLogin(),
     getAccount: () => Promise.resolve({ status: "signedOut", warning: null }),
     onAccountChanged: () => Promise.resolve(() => {}),
-    takeShownPerson: () => Promise.resolve(null),
-    onShowPerson: () => Promise.resolve(() => {}),
+    takeShowRequest: () => Promise.resolve(null),
+    onShowRequest: () => Promise.resolve(() => {}),
     notificationAccess: () => Promise.resolve("allowed"),
   },
 }));
@@ -26,6 +26,7 @@ function person(p: Partial<Person>): Person {
     suggestedEarlier: null,
     suggestedToday: false,
     earliestDone: "2026-01-01",
+    anotherDay: "2026-01-01",
     id: 1,
     name: "Maya Chen",
     frequencyDays: 30,
@@ -43,9 +44,14 @@ function view(people: Person[]): View {
     today: "2026-11-18",
     people,
     blocked: [],
-    settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
+    settings: {
+      dayToggle: "weekendsOnly",
+      customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+      notifications: true,
+    },
     unreadableFile: null,
     guideLeft: [],
+    notificationsDeclined: false,
   };
 }
 
@@ -58,7 +64,11 @@ afterEach(cleanup);
 describe("Phone", () => {
   it("opens on Today, with how many are due on its tab", async () => {
     getView.mockResolvedValue(
-      view([person({ id: 1 }), person({ id: 2, name: "Theo Marsh" }), person({ id: 3, name: "Lena Fischer", due: false })]),
+      view([
+        person({ id: 1 }),
+        person({ id: 2, name: "Theo Marsh" }),
+        person({ id: 3, name: "Lena Fischer", due: false }),
+      ]),
     );
     render(<Phone />);
     expect(await screen.findByRole("heading", { name: "Today" })).toBeTruthy();
@@ -72,7 +82,11 @@ describe("Phone", () => {
   it("points to the People tab when nobody is added yet", async () => {
     getView.mockResolvedValue(view([]));
     render(<Phone />);
-    expect(await screen.findByText("Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.",
+      ),
+    ).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Today" })).toBeTruthy();
     // Today (and the button) is hidden then: focus moves on to People's Add person, not to nowhere.
     fireEvent.click(screen.getByRole("button", { name: "Add people" }));
@@ -87,8 +101,12 @@ describe("Phone", () => {
     fireEvent.click(screen.getByRole("tab", { name: "People" }));
     expect(screen.getByRole("tab", { name: "People" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("heading", { name: "People" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "People" }).closest("[role=tabpanel]")?.hasAttribute("hidden")).toBe(false);
-    expect(screen.getByRole("heading", { name: "Today", hidden: true }).closest("[role=tabpanel]")?.hasAttribute("hidden")).toBe(true);
+    expect(screen.getByRole("heading", { name: "People" }).closest("[role=tabpanel]")?.hasAttribute("hidden")).toBe(
+      false,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Today", hidden: true }).closest("[role=tabpanel]")?.hasAttribute("hidden"),
+    ).toBe(true);
     fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     expect(screen.queryByText("Open at login")).toBeNull();

@@ -109,7 +109,8 @@ fn run(app: &AppHandle) -> bool {
             crate::publish_if_changed(app, &core.view(crate::today()));
         }
         Ok(false) | Err(SyncError::SignedOut) => {}
-        Err(e) => eprintln!("friends: sync failed: {e}"),
+        // The detail (the server's own words) goes only to the log.
+        Err(e) => eprintln!("friends: sync failed: {e:?}"),
     }
     let finished = friends_core::now_ms();
     account::set_sync(app, |v| {
