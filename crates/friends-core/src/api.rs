@@ -29,8 +29,9 @@ pub struct View {
     pub unreadable_file: Option<String>,
     /// The first-run guide's steps that are behind you, on this device.
     pub guide: Guide,
-    /// Every step of the guide is behind you: the app shows itself, not the guide.
-    pub guide_done: bool,
+    /// The guide's steps still ahead, in the order they come; empty once the guide is over (the app
+    /// shows itself then).
+    pub guide_left: Vec<GuideStep>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -101,12 +102,25 @@ struct PeopleArgs {
 }
 
 /// A step of the first-run guide.
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum GuideStep {
+pub enum GuideStep {
     SignIn,
     Import,
     Ready,
+}
+
+/// The guide's steps not behind you yet, in order.
+fn guide_left(g: &Guide) -> Vec<GuideStep> {
+    [
+        (g.sign_in, GuideStep::SignIn),
+        (g.import, GuideStep::Import),
+        (g.ready, GuideStep::Ready),
+    ]
+    .into_iter()
+    .filter(|(done, _)| !done)
+    .map(|(_, step)| step)
+    .collect()
 }
 
 #[derive(Deserialize)]
@@ -294,7 +308,7 @@ impl App {
             blocked: self.data.blocked.clone(),
             settings: self.data.settings.clone(),
             guide: self.data.guide,
-            guide_done: self.data.guide.is_done(),
+            guide_left: guide_left(&self.data.guide),
             unreadable_file: self.unreadable_file.as_ref().map(|p| {
                 // Shown in the app, where it may end up in a screenshot for a bug report.
                 crate::hide_home(&p.display().to_string(), crate::home_dir().as_deref())
@@ -353,7 +367,9 @@ impl App {
                 match p.step {
                     GuideStep::SignIn => d.guide.sign_in = true,
                     GuideStep::Import => d.guide.import = true,
-                    GuideStep::Ready => d.guide.ready = true,
+                    // Only after Contacts: sent early (a stale window), it would hide the page
+                    // that follows adding people.
+                    GuideStep::Ready => d.guide.ready |= d.guide.import,
                 }
             }
             "update_person" => {

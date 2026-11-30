@@ -1659,7 +1659,7 @@ html.in-browser #root {
   min-height: 50px;
 }
 
-/* Where the guide is: three small dots over the page, the current one in the label colour. */
+/* Where the guide is: a small dot per counted page over the page, the current one in the label colour. */
 .guide-progress {
   display: flex;
   gap: 6px;

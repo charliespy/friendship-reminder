@@ -264,7 +264,7 @@ fn a_new_list_starts_the_guide_and_an_old_one_has_finished_it() {
         view["guide"],
         json!({"signIn": false, "import": false, "ready": false})
     );
-    assert_eq!(view["guideDone"], json!(false));
+    assert_eq!(view["guideLeft"], json!(["signIn", "import", "ready"]));
 
     // A file saved before the guide existed: its user has been here before.
     let path = temp_file("guide-old");
@@ -275,7 +275,7 @@ fn a_new_list_starts_the_guide_and_an_old_one_has_finished_it() {
         view["guide"],
         json!({"signIn": true, "import": true, "ready": true})
     );
-    assert_eq!(view["guideDone"], json!(true));
+    assert_eq!(view["guideLeft"], json!([]));
 }
 
 #[test]
@@ -337,6 +337,30 @@ fn the_last_page_of_the_guide_shows_only_after_people_were_added() {
     let json = serde_json::to_value(&view).unwrap();
     assert_eq!(json["guide"]["import"], json!(true));
     assert_eq!(json["guide"]["ready"], json!(false));
+}
+
+#[test]
+fn you_re_set_cant_be_put_behind_you_before_contacts_is() {
+    // A stale window sending it early would otherwise hide the page people get after adding.
+    let (mut app, _) = app("guide-early-ready");
+    let view = app
+        .call("finish_guide", json!({"step": "ready"}), today())
+        .unwrap();
+    assert!(!view.guide.ready);
+    let json = serde_json::to_value(&view).unwrap();
+    assert_eq!(json["guideLeft"], json!(["signIn", "import", "ready"]));
+}
+
+#[test]
+fn only_signing_in_and_adding_people_count_as_setup_left() {
+    // The Mac opens Preferences at launch for these; "You're set" alone isn't worth that.
+    let mut data = Data::default();
+    assert!(data.guide.has_setup_left());
+    data.guide.sign_in = true;
+    data.add_person("Ada", 30, today(), today()).unwrap();
+    data.settle_guide();
+    assert!(!data.guide.ready);
+    assert!(!data.guide.has_setup_left());
 }
 
 #[test]

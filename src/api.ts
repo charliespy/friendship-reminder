@@ -65,8 +65,8 @@ export interface View {
   settings: Settings;
   unreadableFile: string | null;
   guide: Guide;
-  /** Every step of the guide is behind you: the app shows itself, not the guide. */
-  guideDone: boolean;
+  /** The guide's steps still ahead, in the order they come; empty once the guide is over. */
+  guideLeft: GuideStep[];
 }
 
 /** A card in the address book, as the picker shows it. */

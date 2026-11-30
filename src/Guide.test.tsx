@@ -25,7 +25,7 @@ function view(guide: View["guide"], people: Person[] = []): View {
     settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
     unreadableFile: null,
     guide,
-    guideDone: guide.signIn && guide.import && guide.ready,
+    guideLeft: (["signIn", "import", "ready"] as const).filter((step) => !guide[step]),
   };
 }
 
@@ -198,8 +198,33 @@ describe("WithGuide", () => {
       </WithGuide>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
-    expect(clearError).toHaveBeenCalled();
     expect(finishGuide).toHaveBeenCalledWith("ready");
+    await vi.waitFor(() => expect(clearError).toHaveBeenCalled());
+  });
+
+  it("keeps the error from asking iOS when Not now couldn't be saved", async () => {
+    finishGuide.mockRejectedValue({ kind: "storage", message: "Couldn't save your changes: disk full" });
+    const clearError = vi.fn();
+    const notify = { access: "notAsked" as const, allow: vi.fn(), busy: false, error: "iOS didn't answer.", clearError };
+    render(
+      <WithGuide view={view({ signIn: true, import: true, ready: false }, [someone])} phone notify={notify} landing="app">
+        the app
+      </WithGuide>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+    expect(await screen.findByText(/disk full/)).toBeTruthy();
+    expect(clearError).not.toHaveBeenCalled();
+  });
+
+  it("counts no pages when there's no account server, as Contacts is the only one then", async () => {
+    account = { status: "unavailable", reason: "" };
+    render(
+      <WithGuide view={view({ signIn: true, import: false, ready: false })} landing="app">
+        the app
+      </WithGuide>,
+    );
+    expect(await screen.findByRole("heading", { name: "Who do you want to keep up with?" })).toBeTruthy();
+    expect(screen.queryByText(/^Step \d of/)).toBeNull();
   });
 
   it("on iPhone, holds the reminder buttons, turned off, while the permission is still being read", async () => {

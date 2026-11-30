@@ -62,7 +62,7 @@ function view(people: Person[], unreadableFile: string | null = null): View {
     settings: { dayToggle: "weekendsOnly", customDays: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], notifications: true },
     unreadableFile,
     guide: { signIn: true, import: true, ready: true },
-    guideDone: true,
+    guideLeft: [],
   };
 }
 

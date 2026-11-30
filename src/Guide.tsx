@@ -33,21 +33,16 @@ const PAGE: Record<Exclude<Step, "ready">, number> = { signIn: 1, waitForList: 2
 const FIRST_FEW = 3;
 
 /**
- * The step to show now, or null for the app itself: the first one not behind you. The core keeps
- * which are, and moves past those that don't apply (people in the list finish Contacts; "You're set"
- * only follows people added here). Sign-in is left out unless signed out (already signed in, or no
- * account server); this only picks the page. `null` account: not known yet.
+ * The step to show now, or null for the app itself: the first of the steps the core says are left.
+ * The account adds what only it knows: sign-in is left out unless signed out (already signed in, or
+ * no account server), and Contacts waits for a signed-in device's first sync. `null` account: not
+ * known yet.
  */
 export function guideStep(view: View, account: Account | null): Step | null {
-  const { guide } = view;
-  if (view.guideDone) return null;
-  if (!guide.signIn && account?.status === "signedOut") return "signIn";
-  if (!guide.import) {
-    // Signed in on a second device: the list may be on its way down from the account.
-    const firstSync = account?.status === "signedIn" && account.sync?.lastSynced == null && !account.sync?.error;
-    return firstSync ? "waitForList" : "import";
-  }
-  return guide.ready ? null : "ready";
+  const next = view.guideLeft.find((step) => step !== "signIn" || account?.status === "signedOut");
+  // Signed in on a second device: the list may be on its way down from the account.
+  const firstSync = account?.status === "signedIn" && account.sync?.lastSynced == null && !account.sync?.error;
+  return next === "import" && firstSync ? "waitForList" : (next ?? null);
 }
 
 /**
@@ -75,22 +70,25 @@ export function WithGuide({
   // "Not now", "Skip" and "Done": saved by the core, with an error shown if that fails.
   const finish = useAction();
   const done = (step: GuideStep) => finish.run(() => api.finishGuide(step));
-  const finished = view.guideDone;
+  const finished = view.guideLeft.length === 0;
   const step = finished || !account ? null : guideStep(view, account);
   const focus = useFocusWhenGone(step, () => document.getElementById(step ? "guide-title" : landing));
   if (finished) return <>{children}</>;
   // The account answers at once; if it can't be read, the guide stays out of the way.
   if (!account) return signIn.loadError ? <>{children}</> : null;
   if (!step) return <>{children}</>;
+  // Without an account server the sign-in page never shows: Contacts is the only counted page then,
+  // so it gets no dots.
+  const withSignIn = account.status !== "unavailable";
   return (
     <div className={phone ? "phone guide guide-phone" : "guide"} {...focus}>
       <div className="guide-body">
         {step === "signIn" ? (
           <SignInStep phone={phone} signIn={signIn} onSkip={() => done("signIn")} />
         ) : step === "waitForList" ? (
-          <WaitStep onSkip={() => done("import")} />
+          <WaitStep dots={withSignIn} onSkip={() => done("import")} />
         ) : step === "import" ? (
-          <ImportStep phone={phone} onSkip={() => done("import")} />
+          <ImportStep phone={phone} dots={withSignIn} onSkip={() => done("import")} />
         ) : (
           <ReadyStep
             view={view}
@@ -110,13 +108,18 @@ export function WithGuide({
   );
 }
 
-/** Where the guide is: two dots, the current one filled, like iOS's page dots. */
+/** Pages the dots count. */
+const PAGES = Math.max(...Object.values(PAGE));
+
+/** Where the guide is: a dot per page, the current one filled, like iOS's page dots. */
 function Progress({ step }: { step: keyof typeof PAGE }) {
   const page = PAGE[step];
   return (
     <p className="guide-progress">
-      <span className="visually-hidden">Step {page} of 2</span>
-      {[1, 2].map((n) => (
+      <span className="visually-hidden">
+        Step {page} of {PAGES}
+      </span>
+      {Array.from({ length: PAGES }, (_, i) => i + 1).map((n) => (
         <span key={n} className="guide-dot" data-current={n === page || undefined} aria-hidden="true" />
       ))}
     </p>
@@ -212,10 +215,10 @@ function SignInStep({
   );
 }
 
-function WaitStep({ onSkip }: { onSkip: () => void }) {
+function WaitStep({ dots, onSkip }: { dots: boolean; onSkip: () => void }) {
   return (
     <section className="guide-step" aria-labelledby="guide-title">
-      <Progress step="waitForList" />
+      {dots && <Progress step="waitForList" />}
       <h1 id="guide-title" tabIndex={-1}>
         Getting your list
       </h1>
@@ -231,10 +234,10 @@ function WaitStep({ onSkip }: { onSkip: () => void }) {
   );
 }
 
-function ImportStep({ phone, onSkip }: { phone: boolean; onSkip: () => void }) {
+function ImportStep({ phone, dots, onSkip }: { phone: boolean; dots: boolean; onSkip: () => void }) {
   return (
     <section className="guide-step guide-step-wide" aria-labelledby="guide-title">
-      <Progress step="import" />
+      {dots && <Progress step="import" />}
       <h1 id="guide-title" tabIndex={-1}>
         Who do you want to keep up with?
       </h1>
@@ -250,8 +253,9 @@ function ImportStep({ phone, onSkip }: { phone: boolean; onSkip: () => void }) {
 /**
  * The last page: the first few reminders, so the list shows what it will do, and on iPhone turning
  * reminders on. "Turn on reminders" moves on once iOS has answered either way; "Not now" leaves the
- * card on Today to ask later (without the error from asking here, if there was one). The list may
- * hold people synced down meanwhile too, so the page speaks of who was added, not of everyone.
+ * card on Today to ask later (without the error from asking here, once saved). The list may hold
+ * people synced down meanwhile too, so the page states the rule for people added, not a claim about
+ * everyone listed.
  */
 function ReadyStep({
   view,
@@ -264,7 +268,7 @@ function ReadyStep({
   phone: boolean;
   notify?: NotificationAccessState;
   busy: boolean;
-  onDone: () => Promise<unknown>;
+  onDone: () => Promise<boolean>;
 }) {
   // Asking is offered while iOS hasn't been asked, and while the answer to that is still being read
   // (buttons off meanwhile), so the buttons don't change under a finger. Once Turn on reminders is
@@ -274,10 +278,10 @@ function ReadyStep({
   const ask = asking || (phone && !!notify && offersToAsk(view, notify.access ?? "notAsked"));
   const first = view.people.slice(0, FIRST_FEW);
   const more = view.people.length - first.length;
-  const later = () => {
-    notify?.clearError();
-    return onDone();
+  const later = async () => {
+    if (await onDone()) notify?.clearError();
   };
+  const off = notify?.busy || busy || asking || reading;
   const turnOn = async () => {
     setAsking(true);
     // iOS answered: the page is done either way. If saving that fails, the error shows and Done
@@ -291,8 +295,8 @@ function ReadyStep({
         You're set
       </h1>
       <p className="guide-lead">
-        Everyone you just added counts as in touch today. Friendship Reminder nudges you when it's time to reach out
-        again.
+        Everyone you add counts as in touch on the day you add them. Friendship Reminder nudges you when it's time to
+        reach out again.
       </p>
       <section className="guide-first" aria-labelledby="guide-first-label">
         <h2 className="section-label" id="guide-first-label">
@@ -317,7 +321,7 @@ function ReadyStep({
             <button
               type="button"
               className="btn btn-primary guide-button"
-              disabled={notify?.busy || busy || asking || reading}
+              disabled={off}
               onClick={turnOn}
             >
               Turn on reminders
@@ -325,7 +329,7 @@ function ReadyStep({
             <button
               type="button"
               className="btn btn-quiet guide-button"
-              disabled={notify?.busy || busy || asking || reading}
+              disabled={off}
               onClick={later}
             >
               Not now
@@ -334,10 +338,7 @@ function ReadyStep({
         ) : (
           <>
             {!phone && (
-              <p className="hint guide-note">
-                Friendship Reminder lives in the menu bar: click its icon to see who's due.
-                {view.settings.notifications && " On the day, it sends a notification too."}
-              </p>
+              <p className="hint guide-note">Friendship Reminder lives in the menu bar: click its icon to see who's due.</p>
             )}
             <button type="button" className="btn btn-primary guide-button" disabled={busy} onClick={onDone}>
               Done

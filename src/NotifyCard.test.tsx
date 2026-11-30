@@ -12,7 +12,7 @@ function view(people: Person[], notifications = true): View {
     settings: { dayToggle: "weekendsOnly", customDays: ["sat", "sun"], notifications },
     unreadableFile: null,
     guide: { signIn: true, import: true, ready: true },
-    guideDone: true,
+    guideLeft: [],
   };
 }
 
