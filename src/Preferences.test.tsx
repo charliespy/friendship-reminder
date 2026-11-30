@@ -247,7 +247,7 @@ describe("Preferences", () => {
 
   it("keeps a half-filled form when switching tabs and back", async () => {
     await open(view([]));
-    fireEvent.click(screen.getByRole("button", { name: "Add person" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add by name" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Nora Quill" } });
     fireEvent.click(tab(/^Blocked dates/));
     fireEvent.click(tab(/^People/));

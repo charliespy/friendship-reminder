@@ -91,7 +91,7 @@ fn adding_several_people_schedules_each_from_the_day_given() {
 fn adding_nobody_is_refused() {
     let mut data = Data::default();
     let err = data.add_people(&[], today(), today()).unwrap_err();
-    assert_eq!(err.0, "Pick at least one person.");
+    assert_eq!(err.message, "Pick at least one person.");
 }
 
 #[test]
@@ -506,7 +506,7 @@ fn a_frequency_the_app_doesnt_offer_adds_nobody() {
             today(),
         )
         .unwrap_err();
-    assert_eq!(err.0, "Pick how often to be in touch.");
+    assert_eq!(err.message, "Pick how often to be in touch.");
     assert!(data.people.is_empty());
 }
 

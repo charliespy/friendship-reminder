@@ -4,6 +4,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BlockedPane } from "./BlockedPane";
 import { PEOPLE_SYMBOL } from "./components/symbols";
+import { UndoProvider } from "./components/UndoBar";
 import { formatDay } from "./date";
 import { WithGuide } from "./Guide";
 import { ReachOut } from "./Dropdown";
@@ -105,13 +106,7 @@ export function Phone() {
         ) : (
           // Every tab stays mounted, so switching keeps a half-filled form and a selection.
           TABS.map((t) => (
-            <div
-              key={t.id}
-              id={`pane-${t.id}`}
-              role="tabpanel"
-              aria-labelledby={`tab-${t.id}`}
-              hidden={tab !== t.id}
-            >
+            <div key={t.id} id={`pane-${t.id}`} role="tabpanel" aria-labelledby={`tab-${t.id}`} hidden={tab !== t.id}>
               {t.id === "today" ? (
                 <section aria-labelledby="today-title">
                   <header className="pane-header">
@@ -123,20 +118,28 @@ export function Phone() {
                       <p>{formatDay(view.today, view.today)}</p>
                     </div>
                   </header>
-                  <ReachOut
-                    view={view}
-                    afterDue={
-                      <NotifyCard view={view} notify={notify} afterClose={() => document.getElementById("today-title")} />
-                    }
-                    addHint={
-                      <>
-                        Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.
-                        <button type="button" className="btn btn-primary empty-action" onClick={addPeople}>
-                          Add people
-                        </button>
-                      </>
-                    }
-                  />
+                  {/* Done's Undo shows in a line under the list. */}
+                  <UndoProvider>
+                    <ReachOut
+                      view={view}
+                      afterDue={
+                        <NotifyCard
+                          view={view}
+                          notify={notify}
+                          afterClose={() => document.getElementById("today-title")}
+                        />
+                      }
+                      addHint={
+                        <>
+                          Add the people you want to keep up with, and Friendship Reminder will remind you when it's
+                          time.
+                          <button type="button" className="btn btn-primary empty-action" onClick={addPeople}>
+                            Add people
+                          </button>
+                        </>
+                      }
+                    />
+                  </UndoProvider>
                 </section>
               ) : t.id === "people" ? (
                 <>

@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { api, type Person, type View } from "./api";
 import { Avatar } from "./components/Avatar";
+import { UndoProvider } from "./components/UndoBar";
 import { DoneButton } from "./DoneButton";
 import { aimDay, formatDay, parseIso, relativeDay } from "./date";
 import { useView } from "./useView";
@@ -195,18 +196,25 @@ export function ReachOut({
 export function DropdownContent({ view }: { view: View }) {
   return (
     <>
-      <ReachOut
-        view={view}
-        addHint={
-          <>
-            Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.
-            <button type="button" className="btn btn-outline empty-action" onClick={() => api.openPreferences("addPerson")}>
-              Add people…
-            </button>
-          </>
-        }
-        showAll={() => api.openPreferences("people")}
-      />
+      {/* Done's Undo shows in a line under the list. */}
+      <UndoProvider>
+        <ReachOut
+          view={view}
+          addHint={
+            <>
+              Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.
+              <button
+                type="button"
+                className="btn btn-outline empty-action"
+                onClick={() => api.openPreferences("addPerson")}
+              >
+                Add people…
+              </button>
+            </>
+          }
+          showAll={() => api.openPreferences("people")}
+        />
+      </UndoProvider>
       <footer className="dropdown-footer">
         <button className="btn btn-quiet btn-sm" onClick={() => api.openPreferences()}>
           Settings…
@@ -263,11 +271,17 @@ function onDropdownKey(e: KeyboardEvent, root: HTMLElement | null) {
   e.preventDefault();
   const at = from ? all.indexOf(from) : -1;
   const to =
-    e.key === "Home" ? 0
-    : e.key === "End" ? all.length - 1
-    : at < 0 ? (e.key === "ArrowDown" ? 0 : all.length - 1)
-    : e.key === "ArrowDown" ? Math.min(at + 1, all.length - 1)
-    : Math.max(at - 1, 0);
+    e.key === "Home"
+      ? 0
+      : e.key === "End"
+        ? all.length - 1
+        : at < 0
+          ? e.key === "ArrowDown"
+            ? 0
+            : all.length - 1
+          : e.key === "ArrowDown"
+            ? Math.min(at + 1, all.length - 1)
+            : Math.max(at - 1, 0);
   all[to]!.focus();
   all[to]!.scrollIntoView?.({ block: "nearest" });
 }
@@ -284,7 +298,10 @@ function useFitHeight(main: RefObject<HTMLElement | null>) {
     const fit = () => {
       const parts = [...root.children] as HTMLElement[];
       // The list's own height: its box stretches no further than its content, up to the window's.
-      const height = parts.reduce((sum, el) => sum + (el.classList.contains("dropdown-body") ? el.scrollHeight : el.offsetHeight), 0);
+      const height = parts.reduce(
+        (sum, el) => sum + (el.classList.contains("dropdown-body") ? el.scrollHeight : el.offsetHeight),
+        0,
+      );
       const want = Math.round(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, height)));
       if (want === last.current) return;
       last.current = want;
@@ -297,7 +314,9 @@ function useFitHeight(main: RefObject<HTMLElement | null>) {
     fit();
     if (typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(fit);
-    for (const el of root.querySelectorAll(".dropdown-header, .dropdown-body > *, .dropdown-section > *, .dropdown-footer")) {
+    for (const el of root.querySelectorAll(
+      ".dropdown-header, .dropdown-body > *, .dropdown-section > *, .dropdown-footer",
+    )) {
       watch.observe(el);
     }
     return () => watch.disconnect();

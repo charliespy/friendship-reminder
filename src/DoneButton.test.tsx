@@ -141,4 +141,28 @@ describe("DoneButton", () => {
     window.removeEventListener("keydown", onWindow);
     expect(onWindow).not.toHaveBeenCalled();
   });
+
+  it("starts Another day on yesterday, or on the day suggested, never before the last time", async () => {
+    let d = await ask(person());
+    await click(d.getByRole("button", { name: /^Another day/ }));
+    expect((d.getByLabelText("Another day") as HTMLInputElement).value).toBe("2026-11-24");
+    cleanup();
+    d = await ask(person({ suggestedEarlier: "2026-11-21" }));
+    await click(d.getByRole("button", { name: /^Another day/ }));
+    expect((d.getByLabelText("Another day") as HTMLInputElement).value).toBe("2026-11-21");
+    cleanup();
+    d = await ask(person({ lastConnected: TODAY, earliestDone: TODAY }));
+    await click(d.getByRole("button", { name: /^Another day/ }));
+    expect((d.getByLabelText("Another day") as HTMLInputElement).value).toBe(TODAY);
+  });
+
+  it("on iPhone, puts focus on the question, so VoiceOver reads it first", async () => {
+    document.documentElement.classList.add("phone-app");
+    try {
+      await ask(person());
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "When were you in touch with Maya Chen?" }));
+    } finally {
+      document.documentElement.classList.remove("phone-app");
+    }
+  });
 });

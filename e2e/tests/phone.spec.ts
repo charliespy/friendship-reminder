@@ -21,7 +21,7 @@ test("a person added in People shows up in Today", async ({ page, request }) => 
   await page.goto("/phone.html");
   await expect(page.getByText("Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.")).toBeVisible();
   await page.getByRole("tab", { name: "People" }).click();
-  await page.getByRole("button", { name: "Add person" }).click();
+  await page.getByRole("button", { name: "Add by name" }).click();
   const form = page.getByRole("form", { name: "Add person" });
   await form.getByLabel("Name").fill("Ana Torres");
   await form.getByLabel("Last in touch").fill("2024-01-15");
@@ -33,7 +33,7 @@ test("a person added in People shows up in Today", async ({ page, request }) => 
   await expect(page.getByRole("tab", { name: "Settings" })).toBeInViewport();
 });
 
-test("long names in People are cut short and keep their Due tag", async ({ page, request }) => {
+test("long names in People are cut short and keep their tag", async ({ page, request }) => {
   const names = ["Maya Chen", "Christopher Montgomery", "Alexandra Papadopoulos", "Oluwaseun Adebayo-Williams"];
   await seed(request, { people: names.map((name) => ({ name, frequencyDays: 30, lastConnected: "2026-10-10" })) });
   await page.goto("/phone.html");
@@ -46,7 +46,7 @@ test("long names in People are cut short and keep their Due tag", async ({ page,
   for (const row of await rows.all()) {
     const name = row.locator(".person-name");
     const tag = name.locator(".tag");
-    await expect(tag).toHaveText("Due");
+    await expect(tag).toHaveText("Missed");
     const nameBox = (await name.boundingBox())!;
     const tagBox = (await tag.boundingBox())!;
     // The whole tag lies inside the name's box, which cuts off whatever overflows it.

@@ -418,8 +418,30 @@ h3 {
   color: var(--label-3);
 }
 
+/* "How often" as a Mac pop-up button: a push button's fill and edge, with the double chevron. */
 select.input {
-  padding-right: var(--space-1);
+  padding-right: calc(var(--space-2) * 2 + 7px);
+  background: var(--control)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='12' viewBox='0 0 7 12'%3E%3Cpath d='M1 4.5 3.5 2 6 4.5M1 7.5 3.5 10 6 7.5' fill='none' stroke='%23636366' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    right var(--space-2) center / 7px 12px no-repeat;
+  box-shadow: var(--raise);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  select.input {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='12' viewBox='0 0 7 12'%3E%3Cpath d='M1 4.5 3.5 2 6 4.5M1 7.5 3.5 10 6 7.5' fill='none' stroke='%23c7c7cc' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+}
+
+select.input:active:not(:disabled) {
+  background-color: var(--control-down);
+}
+
+/* An input the error under it is about. */
+.input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--danger);
 }
 
 /* Dropdown: fills its window edge to edge, so the native window's square corners and shadow are
@@ -674,6 +696,135 @@ select.input {
   flex: 1 1 160px;
 }
 
+/*
+ * Add person and Edit: the name gets a line of its own until there is room for all three fields on
+ * one, so "Last in touch" never ends up alone on a row. Errors show under their field, so the fields
+ * line up at the top.
+ */
+.person-fields,
+.blocked-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.person-fields .field-name,
+.blocked-fields .field-label {
+  grid-column: 1 / -1;
+}
+
+.field-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Block dates: the name on its own line, then the dates with the button at the end of their row. */
+.blocked-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+}
+
+/* Level with the fields' inputs, under their labels. */
+.blocked-submit {
+  margin-top: calc(var(--text-sm) * 1.38 + var(--space-1));
+}
+
+.form-card,
+.form-inline {
+  container-type: inline-size;
+}
+
+@container (min-width: 480px) {
+  .person-fields {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .person-fields .field-name {
+    grid-column: auto;
+  }
+}
+
+@container (min-width: 560px) {
+  .blocked-fields {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+
+  .blocked-fields .field-label {
+    grid-column: auto;
+  }
+}
+
+.field-wrap .error {
+  margin: 0;
+}
+
+/* Edit in place of the person's row, under a heading that names them. */
+.form-heading {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.list-row.edit-row {
+  display: block;
+  padding: var(--space-4);
+  background: var(--accent-tint);
+}
+
+/* Delete… in the edit form, at the far left of its buttons. */
+.btn-quiet.btn-destructive {
+  margin-right: auto;
+  /* Its text lines up with the fields above. */
+  margin-left: calc(var(--space-3) * -1);
+  color: var(--danger);
+}
+
+.phone .btn-quiet.btn-destructive {
+  margin-left: 0;
+}
+
+.btn-quiet.btn-destructive:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.confirm-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.confirm-text {
+  margin-right: auto;
+  color: var(--label-2);
+  font-size: var(--text-sm);
+}
+
+.confirm-text strong {
+  color: var(--label);
+  font-weight: 600;
+}
+
+/* The header's buttons: Select, then Add person. */
+.pane-header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.people-search {
+  margin-bottom: var(--space-3);
+}
+
+.people-search .input {
+  width: 100%;
+}
+
+.pane .people-no-match.card {
+  padding: var(--space-5) var(--space-4);
+}
+
 .form-actions {
   display: flex;
   justify-content: flex-end;
@@ -706,10 +857,55 @@ select.input {
   margin: 0;
 }
 
-/* People's rows: a long name is cut short with "…" and its Due tag stays whole after it. */
+/* Select mode: the whole row is the checkbox's label, so a click anywhere on it ticks the person. */
+.people-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--row);
+  margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1);
+  padding: var(--space-2) var(--space-3);
+}
+
+.people-row.is-selected {
+  background: var(--accent-tint);
+}
+
+/* Row tints keep to the group's rounded corners. */
+.people-list > li:first-child {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.people-list > li:last-child {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.people-list > li:only-child {
+  border-radius: var(--radius-lg);
+}
+
+/* People's rows: a long name is cut short with "…" and its tag stays whole after it. */
 .people-row .person-name {
   display: flex;
   align-items: center;
+}
+
+/* One line: the frequency, then when. Too long for the window, it ends in "…" (the whole of it is
+   the line's tooltip). Only a missed day is orange. */
+.people-row .person-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.people-row[data-overdue="true"] .person-meta {
+  color: var(--label-2);
+}
+
+.person-meta .missed {
+  color: var(--orange);
 }
 
 .person-name-text {
@@ -722,24 +918,39 @@ select.input {
 .person-name .tag {
   flex: none;
   margin-left: var(--space-2);
+}
+
+.tag.tag-missed {
   background: var(--orange-tint);
   color: var(--orange);
+}
+
+.tag.tag-due {
+  background: var(--accent-tint);
+  color: var(--label);
 }
 
 .list-row .btn + .btn {
   margin-left: calc(var(--space-2) - var(--space-3));
 }
 
-/* Selecting people: the count and the way out on the left, delete alone at the far right. */
+/*
+ * Select mode's bar, under the list: the count and Select all on the left, delete alone at the far
+ * right. It stays in view at the bottom of the window while the list scrolls under it.
+ */
 .selection-bar {
+  position: sticky;
+  z-index: 1;
+  bottom: var(--space-3);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: var(--space-3);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-lg);
-  background: var(--accent-tint);
+  background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--window);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 10%);
 }
 
 .selection-bar .count {
@@ -747,7 +958,7 @@ select.input {
 }
 
 .selection-bar .count + .btn,
-.selection-bar .count + .muted {
+.selection-bar .count + .confirm-text {
   margin-right: auto;
 }
 
@@ -939,7 +1150,12 @@ select.input {
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.25;
-  text-wrap: balance;
+  text-wrap: pretty;
+}
+
+/* Focused only so VoiceOver starts there (iPhone); it isn't a control. */
+.done-title:focus {
+  outline: none;
 }
 
 .done-options {
@@ -967,6 +1183,24 @@ select.input {
 
 .done-option + .done-option {
   border-top: 0.5px solid var(--separator);
+}
+
+/* The group clips what overflows it, so the focus ring is drawn inside the answer, and follows the
+   group's corners on the first and last. */
+.done-option:focus-visible {
+  outline-offset: -3px;
+}
+
+.done-option:first-child {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.done-option:last-child {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.done-option:only-child {
+  border-radius: var(--radius-lg);
 }
 
 button.done-option:hover:not(:disabled) {
@@ -1224,12 +1458,18 @@ button.done-option:disabled {
   content: "";
 }
 
-/* People rows: a checkbox, then the text. The disc is left out to give names room; Today shows it. */
+/* People rows: the text first (the disc is left out to give names room; Today shows it), so their
+   hairlines start at the text. Rows with a selection circle start theirs after it. */
 .phone .list-row .avatar {
   display: none;
 }
 
 .phone .list-row + .list-row::before {
+  left: var(--space-4);
+}
+
+.phone .picker-row + .picker-row::before,
+.phone .people-list.is-selecting .list-row + .list-row::before {
   left: calc(var(--space-4) + 22px + var(--space-3));
 }
 
@@ -1252,35 +1492,60 @@ button.done-option:disabled {
  * line under all three, so it runs the full width instead of wrapping beside the buttons. Only
  * People's own rows (`.people-row`): the contact picker's rows keep their layout inside People.
  */
-.phone #pane-people .people-row {
+.phone #pane-people .people-row:not(.is-selecting) {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0 var(--space-3);
 }
 
-.phone #pane-people .people-row .person-text {
+.phone #pane-people .people-row:not(.is-selecting) .person-text {
   display: contents;
 }
 
 .phone #pane-people .people-row .person-name {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 1;
 }
 
 .phone #pane-people .people-row .btn-done {
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 1;
 }
 
 .phone #pane-people .people-row .btn-quiet {
-  grid-column: 4;
+  grid-column: 3;
   grid-row: 1;
 }
 
 .phone #pane-people .people-row .person-meta,
 .phone #pane-people .people-row .error {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
+}
+
+/* Select mode on iPhone: the whole row (56 pt) is the circle's label. */
+.phone .people-select {
+  margin: calc(var(--space-2) * -1) calc(var(--space-4) * -1);
+  padding: var(--space-2) var(--space-4);
+}
+
+/* The bar sits over the list just above the tab bar, so it stays in view after selecting far down. */
+.phone .selection-bar {
+  bottom: calc(50px + env(safe-area-inset-bottom) + var(--space-2));
+  padding: var(--space-2) var(--space-3);
+}
+
+.phone .pane-header-actions {
+  align-self: flex-start;
+  gap: var(--space-4);
+}
+
+.phone .pane-header-actions .btn {
+  padding: 0;
+}
+
+.phone .list-row.edit-row {
+  padding: var(--space-4);
 }
 
 /* iOS selection circles: an empty ring, filled with the accent and a white tick when chosen. */
@@ -1309,6 +1574,7 @@ button.done-option:disabled {
 .phone #pane-people .pane-header .btn-primary {
   align-self: flex-start;
   padding: 0;
+  box-shadow: none;
   background: none;
   color: var(--accent);
   font-weight: 400;
@@ -1363,6 +1629,9 @@ button.done-option:disabled {
 
 .phone select.input {
   padding-right: calc(var(--space-3) * 2 + 10px);
+  background-color: var(--group);
+  box-shadow: inset 0 0 0 0.5px var(--separator-strong);
+  background-size: 10px 16px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M1.5 6 5 2.5 8.5 6M1.5 10 5 13.5 8.5 10' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-position: right var(--space-3) center;
   background-repeat: no-repeat;
@@ -1604,6 +1873,15 @@ button.done-option:disabled {
 
 .phone-app .done-options {
   margin-top: calc(-1 * var(--space-2));
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+/* Under the question: square on top. */
+.phone-app .done-title + .done-options .done-option:first-child {
+  border-radius: 0;
+}
+
+.phone-app .done-title + .done-options .done-option:last-child {
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 
@@ -2208,4 +2486,76 @@ html.in-browser #root {
 
 .list-row {
   transition: background 1.2s var(--ease-out);
+}
+
+/*
+ * Undo, after a Done or removing blocked dates: "Marked Maya Chen as done · Undo", for a few seconds.
+ * It sits under the list (in the dropdown, over the footer) and stays in view while the list scrolls.
+ */
+.undo-region {
+  position: sticky;
+  z-index: 1;
+  bottom: var(--space-3);
+}
+
+.undo-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--group);
+  box-shadow: var(--group-edge), 0 4px 14px rgb(0 0 0 / 12%);
+  font-size: var(--text-sm);
+  animation: undo-in 220ms var(--ease-out);
+}
+
+.undo-message {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn-quiet.undo-button,
+.btn-quiet.undo-button:hover:not(:disabled) {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.dropdown .undo-bar {
+  margin: 0 var(--space-3) var(--space-2);
+}
+
+.phone .undo-region {
+  bottom: calc(50px + env(safe-area-inset-bottom) + var(--space-2));
+}
+
+.phone .undo-bar {
+  padding-left: var(--space-4);
+}
+
+@keyframes undo-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .undo-bar {
+    animation: none;
+  }
+}
+
+/* iPhone forms: one field per line, Block dates across the width under them. */
+.phone .person-fields,
+.phone .blocked-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.phone .blocked-submit {
+  margin-top: var(--space-2);
 }
