@@ -11,7 +11,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{Blocked, Data, Guide, NewPerson, Person, Settings};
+use crate::model::{BeforeDone, Blocked, Data, Field, Guide, NewPerson, Person, Settings};
 use crate::schedule::{DaySet, DayToggle};
 use crate::store::{Loaded, Store};
 use crate::sync::Changes;
@@ -54,6 +54,9 @@ pub struct PersonView {
 pub struct ApiError {
     pub kind: ErrorKind,
     pub message: String,
+    /// The input the error is about (an `Invalid` one), so the UI shows it under that field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<Field>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -72,6 +75,7 @@ impl ApiError {
         ApiError {
             kind,
             message: message.into(),
+            field: None,
         }
     }
 }
@@ -175,6 +179,15 @@ struct DoneArgs {
     /// The day you were in touch; today when left out.
     #[serde(default)]
     on: Option<NaiveDate>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UndoDoneArgs {
+    id: u64,
+    /// The day the Done being taken back recorded.
+    done: NaiveDate,
+    previous: BeforeDone,
 }
 
 #[derive(Deserialize)]
@@ -349,7 +362,11 @@ impl App {
     }
 
     fn apply(&mut self, cmd: &str, a: Value, today: NaiveDate) -> Result<(), ApiError> {
-        let invalid = |e: crate::model::Invalid| ApiError::new(ErrorKind::Invalid, e.0);
+        let invalid = |e: crate::model::Invalid| ApiError {
+            kind: ErrorKind::Invalid,
+            message: e.message,
+            field: e.field,
+        };
         let d = &mut self.data;
         match cmd {
             "get_view" => {
@@ -392,6 +409,11 @@ impl App {
             "mark_done" => {
                 let p: DoneArgs = args(cmd, a)?;
                 d.mark_done(p.id, p.on, today).map_err(invalid)?;
+            }
+            "undo_done" => {
+                let p: UndoDoneArgs = args(cmd, a)?;
+                d.undo_done(p.id, p.done, &p.previous, today)
+                    .map_err(invalid)?;
             }
             "add_blocked" => {
                 let p: BlockedArgs = args(cmd, a)?;
