@@ -86,6 +86,14 @@ pub struct Guide {
     /// existed has it behind it.
     #[serde(default = "yes")]
     pub ready: bool,
+    /// How many times "Not now" was pressed on the iPhone's offer to turn on notifications: after
+    /// the second, the offer stays away (Settings still has the switch).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub notify_later: u8,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 impl Guide {
@@ -100,6 +108,7 @@ impl Guide {
             sign_in: true,
             import: true,
             ready: true,
+            notify_later: 0,
         }
     }
 }
@@ -193,6 +202,10 @@ impl Settings {
     }
 }
 
+fn is_true(on: &bool) -> bool {
+    *on
+}
+
 fn yes() -> bool {
     true
 }
@@ -228,6 +241,10 @@ pub struct Data {
     /// The first-run guide on this device (not synced).
     #[serde(default = "Guide::finished")]
     pub guide: Guide,
+    /// Whether the Mac app looks for a new version of itself on its own, on this device (not
+    /// synced). On unless turned off in Settings.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub check_updates: bool,
 }
 
 impl Default for Data {
@@ -239,30 +256,88 @@ impl Default for Data {
             settings: Settings::default(),
             last_id: 0,
             sync: Default::default(),
+            check_updates: true,
             // A new list: the guide starts.
             guide: Guide {
                 sign_in: false,
                 import: false,
                 ready: false,
+                notify_later: 0,
             },
         }
     }
 }
 
-/// A change the user asked for that can't be made, with a message fit to show them.
+/// The input a refusal is about, named as the command's argument, so the UI can show the message
+/// under that field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Field {
+    Name,
+    FrequencyDays,
+    LastConnected,
+    /// Done's day.
+    On,
+    Start,
+    End,
+    Label,
+}
+
+/// A change the user asked for that can't be made, with a message fit to show them, and the field
+/// it is about when it is about one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Invalid(pub String);
+pub struct Invalid {
+    pub message: String,
+    pub field: Option<Field>,
+}
 
 impl std::fmt::Display for Invalid {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.message)
     }
 }
 
 impl std::error::Error for Invalid {}
 
 fn invalid<T>(msg: impl Into<String>) -> Result<T, Invalid> {
-    Err(Invalid(msg.into()))
+    Err(Invalid {
+        message: msg.into(),
+        field: None,
+    })
+}
+
+fn invalid_field<T>(field: Field, msg: impl Into<String>) -> Result<T, Invalid> {
+    Err(Invalid {
+        message: msg.into(),
+        field: Some(field),
+    })
+}
+
+/// A person's schedule as it was just before a Done: what [`Data::undo_done`] puts back. The core
+/// keeps it itself (see `App`), so an undo never rests on a window's copy of the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BeforeDone {
+    pub last_connected: NaiveDate,
+    pub frequency_days: u32,
+    pub next_target: NaiveDate,
+    pub notification_date: NaiveDate,
+    pub overdue: bool,
+    pub missed_target: Option<NaiveDate>,
+    pub notified_for: Option<NaiveDate>,
+}
+
+impl From<&Person> for BeforeDone {
+    fn from(p: &Person) -> Self {
+        BeforeDone {
+            last_connected: p.last_connected,
+            frequency_days: p.frequency_days,
+            next_target: p.next_target,
+            notification_date: p.notification_date,
+            overdue: p.overdue,
+            missed_target: p.missed_target,
+            notified_for: p.notified_for,
+        }
+    }
 }
 
 /// Trims a name or label and squeezes runs of spaces into one.
@@ -273,10 +348,13 @@ pub(crate) fn squeeze(text: &str) -> String {
 pub(crate) fn clean_name(name: &str) -> Result<String, Invalid> {
     let name = squeeze(name);
     if name.is_empty() {
-        return invalid("Give them a name.");
+        return invalid_field(Field::Name, "Give them a name.");
     }
     if name.chars().count() > MAX_NAME_CHARS {
-        return invalid(format!("Keep the name under {MAX_NAME_CHARS} characters."));
+        return invalid_field(
+            Field::Name,
+            format!("Keep the name under {MAX_NAME_CHARS} characters."),
+        );
     }
     Ok(name)
 }
@@ -285,7 +363,7 @@ fn check_frequency(days: u32) -> Result<(), Invalid> {
     if FREQUENCIES.contains(&days) {
         Ok(())
     } else {
-        invalid("Pick how often to be in touch.")
+        invalid_field(Field::FrequencyDays, "Pick how often to be in touch.")
     }
 }
 
@@ -311,12 +389,15 @@ pub fn sane_range_end(date: NaiveDate) -> bool {
 /// Ids stay below this, so they never overflow and stay exact as JavaScript numbers.
 pub const MAX_ID: u64 = 1 << 53;
 
-fn check_last_connected(date: NaiveDate, today: NaiveDate) -> Result<(), Invalid> {
+fn check_last_connected(date: NaiveDate, today: NaiveDate, field: Field) -> Result<(), Invalid> {
     if !sane_date(date) {
-        return invalid("Pick a date between 1900 and today.");
+        return invalid_field(field, "Pick a date between 1900 and today.");
     }
     if date > today {
-        invalid("The last time you were in touch can't be in the future.")
+        invalid_field(
+            field,
+            "The last time you were in touch can't be in the future.",
+        )
     } else {
         Ok(())
     }
@@ -493,7 +574,7 @@ impl Data {
     ) -> Result<u64, Invalid> {
         let name = clean_name(name)?;
         check_frequency(frequency_days)?;
-        check_last_connected(last_connected, today)?;
+        check_last_connected(last_connected, today, Field::LastConnected)?;
         let id = self.next_id()?;
         let mut person = Person {
             id,
@@ -532,7 +613,7 @@ impl Data {
         for p in people {
             check_frequency(p.frequency_days)?;
         }
-        check_last_connected(last_connected, today)?;
+        check_last_connected(last_connected, today, Field::LastConnected)?;
         let names = people
             .iter()
             .map(|p| clean_name(&p.name))
@@ -572,7 +653,7 @@ impl Data {
         let person = self.person_mut(id)?;
         // Only a changed date is checked: a stored one can be "tomorrow" after a time zone change.
         if person.last_connected != last_connected {
-            check_last_connected(last_connected, today)?;
+            check_last_connected(last_connected, today, Field::LastConnected)?;
         }
         let schedule_changed =
             person.frequency_days != frequency_days || person.last_connected != last_connected;
@@ -600,18 +681,60 @@ impl Data {
         today: NaiveDate,
     ) -> Result<(), Invalid> {
         let on = on.unwrap_or(today);
-        check_last_connected(on, today)?;
+        check_last_connected(on, today, Field::On)?;
         let (rule, ranges) = (self.settings.rule(), self.ranges());
         let person = self.person_mut(id)?;
         let earliest = person.earliest_done(today);
         if on < earliest {
-            return invalid(format!(
-                "Pick {} or later: the last time you were in touch.",
-                earliest.format("%a, %b %-d, %Y")
-            ));
+            return invalid_field(
+                Field::On,
+                format!(
+                    "Pick {} or later: the last time you were in touch.",
+                    earliest.format("%a, %b %-d, %Y")
+                ),
+            );
         }
         person.last_connected = on;
         Self::reschedule(person, rule, &ranges, today);
+        Ok(())
+    }
+
+    /// Takes back a Done that set the last time in touch to `done`: the person's schedule goes back
+    /// to `before`, notification marks included, so nothing is sent twice. Refused when the person
+    /// changed since (another Done, an edit on another window or device). The restored last time in
+    /// touch syncs like any edit.
+    pub fn undo_done(
+        &mut self,
+        id: u64,
+        done: NaiveDate,
+        before: &BeforeDone,
+        today: NaiveDate,
+    ) -> Result<(), Invalid> {
+        let (rule, ranges) = (self.settings.rule(), self.ranges());
+        let person = self.person_mut(id)?;
+        if person.last_connected != done || person.frequency_days != before.frequency_days {
+            return invalid(format!(
+                "{} has changed since, so this can't be undone. Edit them instead.",
+                person.name
+            ));
+        }
+        let dates_ok = sane_date(before.last_connected)
+            && [before.next_target, before.notification_date]
+                .into_iter()
+                .chain(before.missed_target)
+                .chain(before.notified_for)
+                .all(sane_target);
+        if !dates_ok {
+            return invalid("That can't be undone.");
+        }
+        person.last_connected = before.last_connected;
+        person.next_target = before.next_target;
+        person.notification_date = before.notification_date;
+        person.overdue = before.overdue;
+        person.missed_target = before.missed_target.filter(|_| before.overdue);
+        person.notified_for = before.notified_for;
+        // Undone on a later day than the Done (past midnight): caught up, as every command is.
+        Self::catch_up_person(person, rule, &ranges, today);
         Ok(())
     }
 
@@ -624,16 +747,26 @@ impl Data {
     ) -> Result<u64, Invalid> {
         let label = squeeze(label);
         if label.chars().count() > MAX_NAME_CHARS {
-            return invalid(format!("Keep the label under {MAX_NAME_CHARS} characters."));
+            return invalid_field(
+                Field::Label,
+                format!("Keep the label under {MAX_NAME_CHARS} characters."),
+            );
         }
         // Ten years ahead at most: targets get pushed past the range, and they must stay inside the
         // dates a saved file may hold.
         let horizon = today.checked_add_days(Days::new(3653)).unwrap_or(today);
-        if !sane_date(start) || end > horizon {
-            return invalid("Pick dates from 1900 up to ten years from now.");
+        let far = "Pick dates from 1900 up to ten years from now.";
+        if !sane_date(start) {
+            return invalid_field(Field::Start, far);
+        }
+        if end > horizon {
+            return invalid_field(Field::End, far);
         }
         if end < start {
-            return invalid("The range has to end on or after the day it starts.");
+            return invalid_field(
+                Field::End,
+                "The range has to end on or after the day it starts.",
+            );
         }
         let id = self.next_id()?;
         self.blocked.push(Blocked {

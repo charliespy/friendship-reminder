@@ -2,14 +2,14 @@
  * The first-run guide, on a new Mac or iPhone, in up to three pages:
  * 1. Welcome: what the app does, in three lines, and signing in (with "Not now").
  * 2. People: adding them from Contacts (with "Skip"); the app says what it reads before Apple asks.
- * 3. You're set: who the first reminders are for, and on iPhone, turning reminders on (iOS asks
- *    about notifications then, never at launch). Shown only when people were added here, so it's a
+ * 3. You're set: who the first reminders are for, and on iPhone, turning notifications on (iOS asks
+ *    then, never at launch; the Mac never asks, see desktop.rs). Shown only when people were added here, so it's a
  *    last page after the two counted by the dots, not a third.
  * Each page is shown once; the core remembers which are behind you, and moves past the ones that
  * don't apply.
  */
-import { useRef, useState, type ReactNode } from "react";
-import { api, type Account, type GuideStep, type View } from "./api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { api, type Account, type DayToggle, type GuideStep, type View } from "./api";
 import { ContactPicker } from "./ContactPicker";
 import { GuideRows, type GuideRow } from "./components/GuideRows";
 import { PEOPLE_SYMBOL } from "./components/symbols";
@@ -146,7 +146,7 @@ const HOW_IT_WORKS: GuideRow[] = [
   },
   {
     title: "Choose how often",
-    text: "Every month, every few months, or once a year.",
+    text: "Monthly, quarterly, twice a year, or yearly.",
     symbol: (
       <>
         <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />
@@ -156,8 +156,8 @@ const HOW_IT_WORKS: GuideRow[] = [
     ),
   },
   {
-    title: "Get a nudge on the day",
-    text: "Reach out, then tap Done. No streaks, no scores.",
+    title: "Get a nudge when it's time",
+    text: "Reach out, then mark it Done. No streaks, no scores.",
     symbol: (
       <>
         <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" />
@@ -227,7 +227,15 @@ function SignInStep({
   );
 }
 
+/** How long the list may take to come down before the page says what to do. */
+const SLOW_MS = 15_000;
+
 function WaitStep({ dots, busy, onSkip }: { dots: boolean; busy: boolean; onSkip: () => void }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <section className="guide-step" aria-labelledby="guide-title">
       {dots && <Progress step="waitForList" />}
@@ -238,6 +246,11 @@ function WaitStep({ dots, busy, onSkip }: { dots: boolean; busy: boolean; onSkip
         Friendship Reminder is bringing down the people you added on your other devices.
       </p>
       <div className="guide-actions">
+        {slow && (
+          <p className="hint guide-note" role="status">
+            Taking a while? Check your connection, or skip—your list will appear when it arrives.
+          </p>
+        )}
         <button className="btn btn-quiet guide-button" disabled={busy} onClick={onSkip}>
           Skip
         </button>
@@ -262,9 +275,15 @@ function ImportStep({ phone, dots, onSkip }: { phone: boolean; dots: boolean; on
   );
 }
 
+/** Which days reminders aim for, said on the last page (Custom day: the user just picked those). */
+const AIMS_FOR: Partial<Record<DayToggle, string>> = {
+  weekendsOnly: "Reminders aim for weekends. You can change that in Settings.",
+  weekdaysOnly: "Reminders aim for weekdays. You can change that in Settings.",
+};
+
 /**
  * The last page: the first few reminders, so the list shows what it will do, and on iPhone turning
- * reminders on. "Turn on reminders" moves on once iOS has answered either way; "Not now" leaves the
+ * notifications on. "Turn on notifications" moves on once iOS has answered either way; "Not now" leaves the
  * card on Today to ask later (without the error from asking here, once saved). The list may hold
  * people synced down meanwhile too, so the page makes no claim about who was just added (the
  * picker said how their first reminder is worked out).
@@ -283,7 +302,7 @@ function ReadyStep({
   onDone: () => Promise<boolean>;
 }) {
   // Asking is offered while iOS hasn't been asked, and while the answer to that is still being read
-  // (buttons off meanwhile), so the buttons don't change under a finger. Once Turn on reminders is
+  // (buttons off meanwhile), so the buttons don't change under a finger. Once Turn on notifications is
   // tapped they stay, while the page is saved as seen.
   const [asking, setAsking] = useState(false);
   const reading = notify?.access === null;
@@ -293,7 +312,14 @@ function ReadyStep({
   const first = upcoming.slice(0, FIRST_FEW);
   const more = upcoming.length - first.length;
   const later = async () => {
-    if (await onDone()) notify?.clearError();
+    if (!(await onDone())) return;
+    notify?.clearError();
+    // "Not now" to the offer counts like Today's card's: after a second, it stays away.
+    if (ask) {
+      api.notifyLater().catch(() => {
+        // Not counted: Today's card asks once more, which is harmless.
+      });
+    }
   };
   const off = notify?.busy || busy || asking || reading;
   const turnOn = async () => {
@@ -320,6 +346,7 @@ function ReadyStep({
             ))}
           </ul>
           {more > 0 && <p className="hint">And {more === 1 ? "1 more" : `${more} more`}.</p>}
+          {AIMS_FOR[view.settings.dayToggle] && <p className="hint">{AIMS_FOR[view.settings.dayToggle]}</p>}
         </section>
       )}
       <div className="guide-actions">
@@ -332,7 +359,7 @@ function ReadyStep({
               </p>
             )}
             <button type="button" className="btn btn-primary guide-button" disabled={off} onClick={turnOn}>
-              Turn on reminders
+              Turn on notifications
             </button>
             <button type="button" className="btn btn-quiet guide-button" disabled={off} onClick={later}>
               Not now

@@ -304,3 +304,12 @@ fn an_edit_without_last_connected_keeps_a_done_made_meanwhile() {
     assert_eq!(ada.frequency_days, 90);
     assert_eq!(ada.last_connected, today());
 }
+
+#[test]
+fn the_menu_bar_list_fits_its_list_between_its_least_and_most() {
+    use friends_core::api::dropdown_height;
+    assert_eq!(dropdown_height(0.0), 220.0);
+    assert_eq!(dropdown_height(300.0), 300.0);
+    assert_eq!(dropdown_height(10_000.0), 520.0);
+    assert_eq!(dropdown_height(f64::NAN), 520.0);
+}

@@ -218,6 +218,9 @@ fn write_links(store: &CNContactStore, links: &[(String, String)]) -> Result<(),
     }
 }
 
+/// What the user sees when the address book can't be read.
+const READ_FAILED: &str = "Couldn't read your contacts. Try again.";
+
 fn storage_error(message: String) -> ApiError {
     ApiError::new(ErrorKind::Storage, message)
 }
@@ -236,8 +239,7 @@ fn list(
         Access::Full => false,
         Access::Limited { .. } => true,
     };
-    let cards = read_cards(store)
-        .map_err(|e| storage_error(format!("Couldn't read your contacts: {e}")))?;
+    let cards = read_cards(store).map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?;
     let now: Vec<String> = cards.iter().map(|c| c.id.clone()).collect();
     let just_shared_some = matches!(access, Access::Limited { just_now: true });
     let chosen = Chosen::when_listing(limited, just_shared_some, before.as_deref(), &now);
@@ -265,7 +267,7 @@ pub async fn list_contacts(app: AppHandle, ask: bool) -> Result<ContactList, Api
         list(&app, &store, access, None)
     })
     .await
-    .map_err(|e| storage_error(e.to_string()))?
+    .map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?
 }
 
 /// Sends the user to the app's page in iOS Settings to share more contacts (when only some are
@@ -277,16 +279,13 @@ pub async fn share_more_contacts(app: AppHandle) -> Result<ContactList, ApiError
         // SAFETY: a new store, as in list_contacts.
         let store = unsafe { CNContactStore::new() };
         let before: Vec<String> = read_cards(&store)
-            .map_err(|e| storage_error(format!("Couldn't read your contacts: {e}")))?
+            .map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?
             .into_iter()
             .map(|c| c.id)
             .collect();
         #[cfg(target_os = "ios")]
         {
-            use tauri_plugin_phone_sheets::PhoneSheetsExt;
-            app.phone_sheets()
-                .open_settings_and_wait()
-                .map_err(storage_error)?;
+            crate::open_ios_settings(&app, "Contacts").map_err(storage_error)?;
         }
         // A new store after the trip, so it reads what's shared now.
         // SAFETY: as above.
@@ -295,7 +294,41 @@ pub async fn share_more_contacts(app: AppHandle) -> Result<ContactList, ApiError
         list(&app, &store, access, Some(before))
     })
     .await
-    .map_err(|e| storage_error(e.to_string()))?
+    .map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?
+}
+
+/// Contacts turned off: opens the settings that turn it on, then answers the cards as they are now.
+/// On iPhone, the app's page in iOS Settings, answering once the user is back; on the Mac, System
+/// Settings › Privacy & Security › Contacts, answering at once (the picker reads again when the
+/// window comes back to the front).
+#[tauri::command]
+pub async fn open_contacts_settings(app: AppHandle) -> Result<ContactList, ApiError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "ios")]
+        {
+            crate::open_ios_settings(&app, "Contacts").map_err(storage_error)?;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let opened = std::process::Command::new("/usr/bin/open")
+                .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts")
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if !opened {
+                return Err(storage_error(
+                    "Couldn't open System Settings. Open it from the Apple menu, then Privacy & Security › Contacts."
+                        .into(),
+                ));
+            }
+        }
+        // SAFETY: a new store, as in list_contacts, so it reads the access as it is now.
+        let store = unsafe { CNContactStore::new() };
+        let access = access(&store, false).map_err(storage_error)?;
+        list(&app, &store, access, None)
+    })
+    .await
+    .map_err(|e| storage_error(crate::plain(READ_FAILED, e)))?
 }
 
 /// Adds the people picked in Contacts, then writes the app's link onto the card of each one added.

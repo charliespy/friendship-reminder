@@ -11,7 +11,7 @@ import { PeoplePane } from "./PeoplePane";
 import { SettingsPane } from "./SettingsPane";
 import { NotifyCard } from "./NotifyCard";
 import { useNotificationAccess } from "./useNotificationAccess";
-import { useShownPerson } from "./useShownPerson";
+import { useShowRequest } from "./useShowRequest";
 import { useView } from "./useView";
 
 type Tab = "today" | "people" | "blocked" | "settings";
@@ -26,11 +26,13 @@ const ICONS: Record<Tab, ReactNode> = {
     </>
   ),
   people: PEOPLE_SYMBOL,
+  // A calendar with a "no" badge at its corner (the calendar's edge stops short of the badge).
   blocked: (
     <>
-      <rect x="3.5" y="5" width="17" height="15" rx="3" />
-      <path d="M3.5 10h17M8 3v4M16 3v4" />
-      <path d="M9 15h6" />
+      <path d="M12.5 19H6a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 6 5h9a2.5 2.5 0 0 1 2.5 2.5v5" />
+      <path d="M3.5 10h14M7.5 3v4M13.5 3v4" />
+      <circle cx="18" cy="18" r="4.25" />
+      <path d="m15 21 6-6" />
     </>
   ),
   settings: (
@@ -62,8 +64,8 @@ export function Phone() {
   const [tab, setTab] = useState<Tab>("today");
   const due = view?.people.filter((p) => p.due).length ?? 0;
   // A link from a contact card: the People tab, at that person.
-  const shown = useShownPerson(() => setTab("people"));
-  // iOS asks about notifications only when the user turns reminders on (the guide's last page, Today's
+  const shown = useShowRequest(() => setTab("people"));
+  // iOS asks about notifications only when the user turns them on (the guide's last page, Today's
   // card, or Settings).
   const notify = useNotificationAccess();
 
@@ -102,13 +104,7 @@ export function Phone() {
         ) : (
           // Every tab stays mounted, so switching keeps a half-filled form and a selection.
           TABS.map((t) => (
-            <div
-              key={t.id}
-              id={`pane-${t.id}`}
-              role="tabpanel"
-              aria-labelledby={`tab-${t.id}`}
-              hidden={tab !== t.id}
-            >
+            <div key={t.id} id={`pane-${t.id}`} role="tabpanel" aria-labelledby={`tab-${t.id}`} hidden={tab !== t.id}>
               {t.id === "today" ? (
                 <section aria-labelledby="today-title">
                   <header className="pane-header">
@@ -120,13 +116,19 @@ export function Phone() {
                       <p>{formatDay(view.today, view.today)}</p>
                     </div>
                   </header>
-                  <NotifyCard view={view} notify={notify} afterClose={() => document.getElementById("today-title")} />
                   <ReachOut
                     view={view}
+                    afterDue={
+                      <NotifyCard
+                        view={view}
+                        notify={notify}
+                        afterClose={() => document.getElementById("today-title")}
+                      />
+                    }
                     addHint={
                       <>
                         Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.
-                        <button type="button" className="btn btn-outline empty-action" onClick={addPeople}>
+                        <button type="button" className="btn btn-primary empty-action" onClick={addPeople}>
                           Add people
                         </button>
                       </>
