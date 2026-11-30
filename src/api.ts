@@ -58,11 +58,6 @@ export interface Guide {
 
 export type GuideStep = keyof Guide;
 
-/** Every step of the guide is behind you (as the core's `Guide::is_done`). */
-export function guideDone(guide: Guide): boolean {
-  return Object.values(guide).every(Boolean);
-}
-
 export interface View {
   today: IsoDate;
   people: Person[];
@@ -70,6 +65,8 @@ export interface View {
   settings: Settings;
   unreadableFile: string | null;
   guide: Guide;
+  /** Every step of the guide is behind you: the app shows itself, not the guide. */
+  guideDone: boolean;
 }
 
 /** A card in the address book, as the picker shows it. */

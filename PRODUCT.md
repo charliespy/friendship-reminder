@@ -39,8 +39,8 @@ fields, pipelines or scores, only a name, a rhythm, and the last time you were i
 
 - The menu bar dropdown (360 x 520 pt, opens under the tray icon, closes when it loses focus or on
   Escape): who to reach out to now, with a Done button each, and the next few coming up.
-- The first-run guide, on a new Mac or iPhone, in three pages with dots for where you are: a
-  welcome that says how the app works in three lines and offers Sign in with Apple (or Not now);
+- The first-run guide, on a new Mac or iPhone, in two pages with dots for where you are, and a
+  last one when people were added: a welcome that says how the app works in three lines and offers Sign in with Apple (or Not now);
   picking people from Contacts, after saying what the app reads and writes (or Skip); and
   "You're set", listing the first reminders, where the iPhone offers to turn reminders on (iOS
   asks about notifications then). Each page shows once; "You're set" only when people were added.

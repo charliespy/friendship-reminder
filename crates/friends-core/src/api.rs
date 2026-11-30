@@ -29,6 +29,8 @@ pub struct View {
     pub unreadable_file: Option<String>,
     /// The first-run guide's steps that are behind you, on this device.
     pub guide: Guide,
+    /// Every step of the guide is behind you: the app shows itself, not the guide.
+    pub guide_done: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -292,6 +294,7 @@ impl App {
             blocked: self.data.blocked.clone(),
             settings: self.data.settings.clone(),
             guide: self.data.guide,
+            guide_done: self.data.guide.is_done(),
             unreadable_file: self.unreadable_file.as_ref().map(|p| {
                 // Shown in the app, where it may end up in a screenshot for a bug report.
                 crate::hide_home(&p.display().to_string(), crate::home_dir().as_deref())
@@ -314,8 +317,7 @@ impl App {
             self.data = before;
             return Err(e);
         }
-        self.data
-            .settle_guide(matches!(cmd, "add_person" | "add_people"));
+        self.data.settle_guide();
         self.data.stamp(&before, (self.clock)());
         if self.data != before {
             if let Err(e) = self.store.save(&self.data) {
@@ -464,7 +466,7 @@ impl App {
         let before = self.data.clone();
         let caught_up = self.data.catch_up(today);
         let changed = self.data.sync_pulled(got, cursor, today) || caught_up;
-        self.data.settle_guide(false);
+        self.data.settle_guide();
         self.save_or_undo(before)?;
         Ok(changed)
     }

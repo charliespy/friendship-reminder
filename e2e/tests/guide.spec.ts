@@ -31,7 +31,6 @@ test("a new user signs in or not, then picks people from Contacts", async ({ pag
 
   // The last page: who the first reminders are for, soonest first.
   await expect(page.getByRole("heading", { name: "You're set" })).toBeVisible();
-  await expect(page.getByText("Step 3 of 3")).toBeAttached();
   const first = page.getByTestId("upcoming-person");
   await expect(first).toHaveCount(2);
   await expect(first.first()).toContainText("Chloé Martin");

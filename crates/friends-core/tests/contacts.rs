@@ -264,6 +264,7 @@ fn a_new_list_starts_the_guide_and_an_old_one_has_finished_it() {
         view["guide"],
         json!({"signIn": false, "import": false, "ready": false})
     );
+    assert_eq!(view["guideDone"], json!(false));
 
     // A file saved before the guide existed: its user has been here before.
     let path = temp_file("guide-old");
@@ -274,6 +275,7 @@ fn a_new_list_starts_the_guide_and_an_old_one_has_finished_it() {
         view["guide"],
         json!({"signIn": true, "import": true, "ready": true})
     );
+    assert_eq!(view["guideDone"], json!(true));
 }
 
 #[test]
@@ -335,6 +337,16 @@ fn the_last_page_of_the_guide_shows_only_after_people_were_added() {
     let json = serde_json::to_value(&view).unwrap();
     assert_eq!(json["guide"]["import"], json!(true));
     assert_eq!(json["guide"]["ready"], json!(false));
+}
+
+#[test]
+fn people_added_here_leave_the_last_page_to_show_whatever_adds_them() {
+    // Not through a command: adding itself marks the people as added here.
+    let mut data = Data::default();
+    data.add_person("Ada", 30, today(), today()).unwrap();
+    data.settle_guide();
+    assert!(data.guide.import);
+    assert!(!data.guide.ready);
 }
 
 #[test]

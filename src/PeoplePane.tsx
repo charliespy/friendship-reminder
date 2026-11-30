@@ -229,6 +229,12 @@ export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown |
     | { deselected: number }
     | null
   >(null);
+  // Closes Contacts and adding altogether, back to the list with focus on Add person.
+  const closeImport = () => {
+    returnFocus.current = "add";
+    setImporting(false);
+    setAdding(false);
+  };
   // Re-renders the pane when a Done command finishes (its busy state lives in the row).
   const [, setDoneFinished] = useState(0);
   useEffect(() => {
@@ -326,12 +332,8 @@ export function PeoplePane({ view, shown = null }: { view: View; shown?: Shown |
           <div className="form-card-spacing">
             <ContactPicker
               closeLabel="Cancel"
-              onClose={() =>
-                importing === "direct"
-                  ? ((returnFocus.current = "add"), setImporting(false), setAdding(false))
-                  : setImporting(false)
-              }
-              onAdded={() => ((returnFocus.current = "add"), setImporting(false), setAdding(false))}
+              onClose={importing === "direct" ? closeImport : () => setImporting(false)}
+              onAdded={closeImport}
             />
           </div>
         ) : (

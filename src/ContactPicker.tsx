@@ -12,10 +12,34 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, type ContactList } from "./api";
 import { Avatar } from "./components/Avatar";
-import { LineSymbol } from "./components/LineSymbol";
+import { GuideRows, type GuideRow } from "./components/GuideRows";
 import { FREQUENCIES } from "./format";
 import { useFocusWhenGone } from "./useFocusWhenGone";
 import { useAction } from "./useView";
+
+/** What the app does with Contacts, as the guide says before Apple asks. */
+const CONTACTS_PROMISES: GuideRow[] = [
+  {
+    title: "Reads only names",
+    text: "Not phone numbers, emails, or anything else on the card.",
+    symbol: (
+      <>
+        <circle cx="12" cy="8" r="3.5" />
+        <path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6" />
+      </>
+    ),
+  },
+  {
+    title: "Adds a link to their card",
+    text: "On each person you add, it opens them in Friendship Reminder.",
+    symbol: (
+      <>
+        <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+        <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+      </>
+    ),
+  },
+];
 
 type Loaded = { status: "loading"; text?: string } | ContactList | { status: "failed"; message: string };
 
@@ -192,28 +216,7 @@ export function ContactPicker({
       // the buttons (on iPhone, stacked at full width with Continue on top, as iOS's setup pages).
       return (
         <div className="picker-explain-guide" role="region" aria-label="Contacts" ref={region} {...swap}>
-          <ul className="guide-how">
-            <li>
-              <LineSymbol>
-                <circle cx="12" cy="8" r="3.5" />
-                <path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6" />
-              </LineSymbol>
-              <div>
-                <strong>Reads only names</strong>
-                <span>Not phone numbers, emails, or anything else on the card.</span>
-              </div>
-            </li>
-            <li>
-              <LineSymbol>
-                <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
-                <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
-              </LineSymbol>
-              <div>
-                <strong>Adds a link to their card</strong>
-                <span>On each person you add, it opens them in Friendship Reminder.</span>
-              </div>
-            </li>
-          </ul>
+          <GuideRows rows={CONTACTS_PROMISES} label="What Friendship Reminder does with Contacts" />
           <div className="guide-actions">
             <p className="hint guide-note">{asks}</p>
             {phone ? (

@@ -12,6 +12,7 @@ function view(people: Person[], notifications = true): View {
     settings: { dayToggle: "weekendsOnly", customDays: ["sat", "sun"], notifications },
     unreadableFile: null,
     guide: { signIn: true, import: true, ready: true },
+    guideDone: true,
   };
 }
 
@@ -19,7 +20,7 @@ const someone = { id: 1, name: "Maya Chen" } as Person;
 const allow = vi.fn<() => Promise<NotificationAccess | null>>();
 
 function notify(more: Partial<NotificationAccessState> = {}): NotificationAccessState {
-  return { access: "notAsked", allow, busy: false, error: null, ...more };
+  return { access: "notAsked", allow, busy: false, error: null, clearError: vi.fn(), ...more };
 }
 
 function renderCard(v: View, n: NotificationAccessState) {

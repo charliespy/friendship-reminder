@@ -2,6 +2,7 @@
  * The iPhone app: the Mac's dropdown and Preferences panes as four tabs, with a tab bar at the bottom.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { BlockedPane } from "./BlockedPane";
 import { PEOPLE_SYMBOL } from "./components/symbols";
 import { formatDay } from "./date";
@@ -83,6 +84,13 @@ export function Phone() {
     setTab(next);
   };
 
+  // Today's empty-state button: to People, where Add person takes focus (Today, with the button,
+  // is hidden then, and focus would be lost).
+  const addPeople = () => {
+    flushSync(() => open("people"));
+    document.getElementById("add-person")?.focus();
+  };
+
   const app = (
     <div className="phone">
       <main className="phone-pane">
@@ -117,7 +125,7 @@ export function Phone() {
                     addHint={
                       <>
                         Add the people you want to keep up with, and Friendship Reminder will remind you when it's time.
-                        <button type="button" className="btn btn-outline empty-action" onClick={() => open("people")}>
+                        <button type="button" className="btn btn-outline empty-action" onClick={addPeople}>
                           Add people
                         </button>
                       </>

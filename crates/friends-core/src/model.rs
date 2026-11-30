@@ -505,6 +505,8 @@ impl Data {
         };
         Self::reschedule(&mut person, self.settings.rule(), &self.ranges(), today);
         self.people.push(person);
+        // Adding someone here finishes the guide's Contacts step (see `settle_guide`).
+        self.guide.import = true;
         Ok(id)
     }
 
@@ -678,16 +680,17 @@ impl Data {
         Ok(())
     }
 
-    /// Moves the guide past the steps that no longer apply. A list with people in it is past the
-    /// Contacts step. People just added here leave the last page ("You're set") to show; people
-    /// brought down from the account weren't just added, so it doesn't apply to them. An empty list
-    /// past Contacts (skipped) has nothing to be set up for either.
-    pub fn settle_guide(&mut self, added_here: bool) {
+    /// Moves the guide past the steps that no longer apply. People added here have finished the
+    /// Contacts step already ([`Data::add_person`]) and leave the last page ("You're set") to show.
+    /// People in the list otherwise came down from the account: they weren't just added, so neither
+    /// page applies to them. An empty list past Contacts (skipped) has nothing to be set up for
+    /// either.
+    pub fn settle_guide(&mut self) {
         if !self.people.is_empty() {
-            if !self.guide.import && !added_here {
+            if !self.guide.import {
+                self.guide.import = true;
                 self.guide.ready = true;
             }
-            self.guide.import = true;
         } else if self.guide.import {
             self.guide.ready = true;
         }
