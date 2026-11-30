@@ -9,22 +9,33 @@ word for word, so it is short and in plain words, under **New**, **Fixed**, **Ch
 
 ## [Unreleased]
 
-### Changed
+## [0.4.0] - 2026-11-29
 
-- The welcome for new users says how Friendship Reminder works in three short lines before offering
-  to sign in, and shows which of its steps you're on.
-- Before Contacts asks for access, the welcome's people step says plainly what Friendship Reminder
-  reads (names, and web addresses to spot people already in your list) and what it adds (a link on
-  each person's card).
-- After you add people, a last step shows who your first reminders are for. On iPhone, it's where you
-  can turn reminders on, and iOS asks about notifications then.
-- With nobody in your list yet, People offers buttons to add someone from Contacts or by name, and
-  Today points you there.
+### New
+
+- A clearer welcome for new users: it says how Friendship Reminder works in three short lines before
+  offering to sign in, and shows which step you're on.
+- After you add people, a last step shows who your first reminders are for. On iPhone, it's where
+  you can turn reminders on, and iOS asks about notifications then.
 
 ### Fixed
 
 - The iPhone app's home-screen icon is now Friendship Reminder's own, as on the Mac, in place of a
   placeholder.
+- Keyboard focus is no longer lost when the welcome moves on or closes, when Today's card closes,
+  when the sign-in, Contacts or Account buttons change, or after Save or Discard in Days to aim for.
+- Searching Contacts finds names with letters like ı, ł and ø when you type them plainly.
+- The Due tag stays whole when a long name is cut short.
+- The arrow keys move between the tabs.
+- Blocked dates from another device that end after the year 2299 no longer trip up syncing.
+
+### Changed
+
+- Before Contacts asks for access, Friendship Reminder says plainly what it reads (names, and the
+  web addresses on a card to spot people already in your list) and what it adds (a link on each
+  person's card). The permission prompt and the contact picker say the same.
+- With nobody in your list yet, People offers buttons to add someone from Contacts or by name, and
+  Today points you there.
 
 ## [0.3.0] - 2026-11-26
 
