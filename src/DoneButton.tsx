@@ -12,8 +12,14 @@ import {
   type Ref,
 } from "react";
 import { api, type IsoDate, type Person } from "./api";
-import { formatDay } from "./date";
+import { useOfferUndo } from "./components/UndoBar";
+import { addDays, formatDay } from "./date";
 import { useAction } from "./useView";
+
+/** The iPhone app (its entry marks the page). */
+function onPhone(): boolean {
+  return document.documentElement.classList.contains("phone-app");
+}
 
 /** Closes the question's dialog (jsdom, in tests, has no `close`). */
 function closeDialog(d: HTMLDialogElement | null) {
@@ -44,13 +50,22 @@ export function DoneButton({
   const [day, setDay] = useState(today);
   const titleId = useId();
   const dayId = useId();
+  const title = useRef<HTMLHeadingElement>(null);
+  const offerUndo = useOfferUndo();
 
   const suggestedEarlier = person.suggestedEarlier;
+
+  // "Another day" starts on the day suggested when there is one, else yesterday (today has its own
+  // answer), never before the last time in touch.
+  const otherDay = () => {
+    const guess = suggestedEarlier ?? addDays(today, -1);
+    return guess < person.earliestDone ? person.earliestDone : guess > today ? today : guess;
+  };
 
   const open = () => {
     setError(null);
     setPicking(false);
-    setDay(today);
+    setDay(otherDay());
     setShown(true);
   };
   useLayoutEffect(() => {
@@ -59,6 +74,9 @@ export function DoneButton({
     // jsdom has no showModal; the real webviews all do.
     if (typeof d.showModal === "function") d.showModal();
     else d.setAttribute("open", "");
+    // On iPhone, VoiceOver reads the question first, and no answer shows as picked before a tap. The
+    // Mac keeps focus on the first answer, for the keyboard.
+    if (onPhone()) title.current?.focus();
   }, [shown]);
   // The menu bar list hides when it loses focus: an unanswered question goes with it, so it isn't
   // waiting there, with an old day, the next time the list opens.
@@ -79,12 +97,21 @@ export function DoneButton({
   };
 
   const done = async (on: IsoDate) => {
+    // The person as they were, for Undo.
+    const before = person;
     onStart?.(on);
     const ok = await run(() =>
       // Always the day shown: the app's own today may have moved on past midnight.
       api.markDone(person.id, on),
     );
-    if (ok) close();
+    if (ok) {
+      close();
+      offerUndo?.({
+        message: `Marked ${person.name} as done`,
+        undo: () => api.undoDone(person.id, on, before),
+        focus: `[data-done-for="${person.id}"]`,
+      });
+    }
     onEnd?.(ok);
   };
 
@@ -96,6 +123,7 @@ export function DoneButton({
         disabled={busy}
         onClick={open}
         aria-label={`Mark ${person.name} as done`}
+        data-done-for={person.id}
       >
         Done
       </button>
@@ -120,7 +148,14 @@ export function DoneButton({
       >
         {shown && (
           <div className="done-box">
-            <h2 className="done-title" id={titleId}>
+            <h2
+              className="done-title"
+              id={titleId}
+              ref={title}
+              // Focusable on iPhone only: on the Mac the dialog would put focus there instead of on
+              // the first answer.
+              tabIndex={onPhone() ? -1 : undefined}
+            >
               When were you in touch with {person.name}?
             </h2>
             <div className="done-options">
@@ -161,6 +196,7 @@ export function DoneButton({
                   <div className="done-pick-row">
                     <input
                       id={dayId}
+                      className="input"
                       type="date"
                       value={day}
                       min={person.earliestDone}

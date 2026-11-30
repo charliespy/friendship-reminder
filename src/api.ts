@@ -30,6 +30,10 @@ export interface Person {
   suggestedToday: boolean;
   /** The earliest day Done takes. */
   earliestDone: IsoDate;
+  /** While missed: the target that went by (left out otherwise). */
+  missedTarget?: IsoDate | null;
+  /** The reminder day a notification already went out for. */
+  notifiedFor?: IsoDate | null;
 }
 
 export interface Blocked {
@@ -91,6 +95,13 @@ export type NotificationAccess = "allowed" | "notAsked" | "denied";
 export interface ApiError {
   kind: "invalid" | "storage" | "badCall";
   message: string;
+  /** The input it is about, named as the command's argument ("name", "lastConnected", "end"…). */
+  field?: string;
+}
+
+/** The field an error is about, if it names one. */
+export function errorField(e: unknown): string | null {
+  return e && typeof e === "object" && "field" in e && typeof e.field === "string" ? e.field : null;
 }
 
 export function errorMessage(e: unknown): string {
@@ -137,6 +148,24 @@ export const api = {
   deletePeople: (ids: number[]) => call("delete_people", { ids }),
   /** `on` is the day you were in touch; today when left out. */
   markDone: (id: number, on?: IsoDate) => call("mark_done", on ? { id, on } : { id }),
+  /**
+   * Takes back a Done that recorded `done`: the person goes back to `before` (as the view showed them
+   * before the Done). Refused when they changed since.
+   */
+  undoDone: (id: number, done: IsoDate, before: Person) =>
+    call("undo_done", {
+      id,
+      done,
+      previous: {
+        lastConnected: before.lastConnected,
+        frequencyDays: before.frequencyDays,
+        nextTarget: before.nextTarget,
+        notificationDate: before.notificationDate,
+        overdue: before.overdue,
+        missedTarget: before.missedTarget ?? null,
+        notifiedFor: before.notifiedFor ?? null,
+      },
+    }),
   addBlocked: (b: { start: IsoDate; end: IsoDate; label: string }) => call("add_blocked", b),
   deleteBlocked: (id: number) => call("delete_blocked", { id }),
   /** The day setting, with the days for Custom day saved in the same change when given. */

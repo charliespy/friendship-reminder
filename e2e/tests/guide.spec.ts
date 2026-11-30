@@ -39,9 +39,9 @@ test("a new user signs in or not, then picks people from Contacts", async ({ pag
   const rows = page.getByTestId("person-row");
   await expect(rows).toHaveCount(2);
   // In touch today (Wed Nov 18) + 30 = Fri Dec 18 → Sat Dec 19; reminder Mon Dec 14.
-  await expect(rows.filter({ hasText: "Chloé Martin" })).toContainText("Monthly · Reminder in 4 weeks, Mon, Dec 14");
+  await expect(rows.filter({ hasText: "Chloé Martin" })).toContainText("Monthly · in 4 weeks · Mon, Dec 14");
   // + 90 = Tue Feb 16 → Sat Feb 20; reminder Mon Feb 15.
-  await expect(rows.filter({ hasText: "Kofi Mensah" })).toContainText("Quarterly · Reminder in 3 months, Mon, Feb 15, 2027");
+  await expect(rows.filter({ hasText: "Kofi Mensah" })).toContainText("Quarterly · in 3 months · Mon, Feb 15, 2027");
 
   // Done once: the guide doesn't come back.
   await page.reload();
@@ -73,7 +73,7 @@ test("Add person offers people from Contacts, and marks who's in the list alread
   await setContactsAccess(request, "allowed");
   await openPreferences(page);
   await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   const picker = page.getByRole("region", { name: "Contacts" });
   await expect(picker.getByRole("checkbox", { name: "Ana Torres, already added" })).toBeDisabled();
   await expect(picker.getByText("Already added")).toBeVisible();
@@ -84,7 +84,7 @@ test("Add person offers people from Contacts, and marks who's in the list alread
 
   // Ben's card now carries the link back, so he shows as added too.
   await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   await expect(picker.getByRole("checkbox", { name: "Ben Okafor, already added" })).toBeDisabled();
 });
 
@@ -92,8 +92,8 @@ test("without access to Contacts the picker says how to allow it, and Cancel goe
   await seed(request);
   await setContactsAccess(request, "denied");
   await openPreferences(page);
-  await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add by name" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   await expect(page.getByText("Friendship Reminder can't see your contacts")).toBeVisible();
   await expect(page.getByText(/Privacy & Security › Contacts/)).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
@@ -138,7 +138,7 @@ test("with only some contacts shared, people shared in Settings go straight to h
   await page.goto("/phone.html");
   await page.getByRole("tab", { name: /People/ }).click();
   await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
 
   // Importing shows those shared already (it doesn't send the user off to Settings by itself).
   const picker = page.getByRole("region", { name: "Contacts" });
@@ -158,7 +158,7 @@ test("with only some contacts shared, people shared in Settings go straight to h
 
   // Again: everyone shared so far, to tick, and the way to share more.
   await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   await expect(picker.getByRole("checkbox", { name: "Kofi Mensah, already added" })).toBeDisabled();
   await expect(picker.getByRole("checkbox", { name: "Lena Fischer" })).not.toBeChecked();
   await expect(picker.getByRole("button", { name: "Share more contacts…" })).toBeVisible();
@@ -208,7 +208,7 @@ test("after Skip, the empty screens offer ways to add someone", async ({ page, r
   await page.getByRole("button", { name: "Add by name" }).click();
   await expect(page.getByRole("form", { name: "Add person" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "Add from Contacts" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   await expect(page.getByRole("region", { name: "Contacts" })).toBeVisible();
 });
 
@@ -229,13 +229,13 @@ test("when the guide closes, focus goes to the screen now showing", async ({ pag
     await page.keyboard.press("Enter");
   };
 
-  // Skip on the Mac: Add person, in the People pane.
+  // Skip on the Mac: the empty People pane's first way to add someone.
   await seedNewUser(request);
   await openPreferences(page);
   await press("Not now");
   await press("Skip");
   await expect(page.getByText("Nobody yet")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add person" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Add from Contacts…" })).toBeFocused();
 
   // Adding people from Contacts on the Mac: Add person too.
   await seedNewUser(request);
@@ -365,7 +365,7 @@ test("the link on a contact card opens the app at that person", async ({ page, r
   await setContactsAccess(request, "allowed");
   await openPreferences(page);
   await page.getByRole("button", { name: "Add person" }).click();
-  await page.getByRole("button", { name: "Import from Contacts…" }).click();
+  await page.getByRole("button", { name: "Add from Contacts…" }).click();
   await page.getByRole("checkbox", { name: "Iris Novak" }).check();
   await page.getByRole("button", { name: "Add 1 person" }).click();
   const iris = page.getByTestId("person-row").filter({ hasText: "Iris Novak" });

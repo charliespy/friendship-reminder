@@ -12,6 +12,13 @@ export function toIso(date: Date): IsoDate {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** The day `n` days after `iso` (before, when negative). */
+export function addDays(iso: IsoDate, n: number): IsoDate {
+  const d = parseIso(iso);
+  d.setDate(d.getDate() + n);
+  return toIso(d);
+}
+
 /** Whole days from `from` to `to` (negative when `to` is earlier). */
 export function daysBetween(from: IsoDate, to: IsoDate): number {
   return Math.round((parseIso(to).getTime() - parseIso(from).getTime()) / 86_400_000);
@@ -70,4 +77,30 @@ export function formatRange(start: IsoDate, end: IsoDate, today: IsoDate): strin
   const year = thisYear ? "" : `, ${a.getFullYear()}`;
   if (a.getMonth() === b.getMonth()) return `${a.toLocaleDateString("en-US", md)} – ${b.getDate()}${year}`;
   return `${a.toLocaleDateString("en-US", md)} – ${b.toLocaleDateString("en-US", md)}${year}`;
+}
+
+/**
+ * What a person's row says about when to reach out, in parts so the missed day can be coloured on
+ * its own:
+ * - missed: "Missed Sat, Nov 14" (the day suggested that went by; just "Missed" without one), then
+ *   "next Sat, Nov 21";
+ * - due: "Aim for Sat, Nov 21";
+ * - coming up: "in 4 weeks · Mon, Dec 14" (`rest`, the reminder's day).
+ */
+export function whenParts(
+  p: { due: boolean; overdue: boolean; nextTarget: IsoDate; notificationDate: IsoDate; suggestedEarlier: IsoDate | null },
+  today: IsoDate,
+): { missed: string | null; rest: string } {
+  if (p.due && p.overdue) {
+    return {
+      missed: p.suggestedEarlier ? `Missed ${formatDay(p.suggestedEarlier, today)}` : "Missed",
+      // A catch-up target that has come already: "aim for today".
+      rest: p.nextTarget <= today ? "aim for today" : `next ${formatDay(p.nextTarget, today)}`,
+    };
+  }
+  if (p.due) return { missed: null, rest: `Aim for ${aimDay(p.nextTarget, today)}` };
+  return {
+    missed: null,
+    rest: `${relativeDay(p.notificationDate, today)} · ${formatDay(p.notificationDate, today)}`,
+  };
 }

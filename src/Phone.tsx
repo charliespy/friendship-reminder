@@ -4,6 +4,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BlockedPane } from "./BlockedPane";
 import { PEOPLE_SYMBOL } from "./components/symbols";
+import { UndoProvider } from "./components/UndoBar";
 import { formatDay } from "./date";
 import { WithGuide } from "./Guide";
 import { ReachOut } from "./Dropdown";
@@ -121,6 +122,8 @@ export function Phone() {
                     </div>
                   </header>
                   <NotifyCard view={view} notify={notify} afterClose={() => document.getElementById("today-title")} />
+                  {/* Done's Undo shows in a line under the list. */}
+                  <UndoProvider>
                   <ReachOut
                     view={view}
                     addHint={
@@ -132,6 +135,7 @@ export function Phone() {
                       </>
                     }
                   />
+                  </UndoProvider>
                 </section>
               ) : t.id === "people" ? (
                 <PeoplePane view={view} shown={shown} focusAdd={focusAdd} />

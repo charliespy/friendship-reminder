@@ -2,6 +2,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { api, type Person, type View } from "./api";
 import { Avatar } from "./components/Avatar";
+import { UndoProvider } from "./components/UndoBar";
 import { DoneButton } from "./DoneButton";
 import { aimDay, formatDay, relativeDay } from "./date";
 import { useView } from "./useView";
@@ -148,7 +149,10 @@ export function ReachOut({ view, addHint }: { view: View; addHint: ReactNode }) 
 export function DropdownContent({ view }: { view: View }) {
   return (
     <>
-      <ReachOut view={view} addHint="Add the people you want to keep up with in Preferences." />
+      {/* Done's Undo shows in a line under the list. */}
+      <UndoProvider>
+        <ReachOut view={view} addHint="Add the people you want to keep up with in Preferences." />
+      </UndoProvider>
       <footer className="dropdown-footer">
         <button className="btn btn-quiet btn-sm" onClick={() => api.openPreferences()}>
           Preferences…
