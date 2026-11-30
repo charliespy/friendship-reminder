@@ -1,10 +1,11 @@
 /** Settings › General › Account (the Settings tab on iPhone): Sign in with Apple, and who is signed in. */
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { type SyncStatus } from "./api";
 import { timeAgo } from "./format";
 import { CancelSignInButton, SignInWithAppleButton, waitingText } from "./SignInButtons";
 import { useAccount } from "./useAccount";
 import { useFocusWhenGone } from "./useFocusWhenGone";
+import { useNow } from "./useNow";
 
 /** The line under the account about syncing. */
 function syncLine(sync: SyncStatus | null | undefined, now: number): string {
@@ -13,16 +14,6 @@ function syncLine(sync: SyncStatus | null | undefined, now: number): string {
     return `Your list is synced with your account. Last synced ${timeAgo(sync.lastSynced, now)}.`;
   if (sync?.syncing) return "Syncing your list with your account…";
   return "Your list will sync with your account in a moment.";
-}
-
-/** The time now, updated every half minute, so "2 minutes ago" keeps up. */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
 
 /** `phone`: signing in happens in a sheet over the app, not the browser. */

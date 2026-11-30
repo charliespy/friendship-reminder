@@ -202,6 +202,10 @@ impl Settings {
     }
 }
 
+fn is_true(on: &bool) -> bool {
+    *on
+}
+
 fn yes() -> bool {
     true
 }
@@ -237,6 +241,10 @@ pub struct Data {
     /// The first-run guide on this device (not synced).
     #[serde(default = "Guide::finished")]
     pub guide: Guide,
+    /// Whether the Mac app looks for a new version of itself on its own, on this device (not
+    /// synced). On unless turned off in Settings.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub check_updates: bool,
 }
 
 impl Default for Data {
@@ -248,6 +256,7 @@ impl Default for Data {
             settings: Settings::default(),
             last_id: 0,
             sync: Default::default(),
+            check_updates: true,
             // A new list: the guide starts.
             guide: Guide {
                 sign_in: false,

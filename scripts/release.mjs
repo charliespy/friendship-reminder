@@ -20,14 +20,21 @@
 //       What the release workflow's dry run prints: on a release PR (the files' version has a
 //       CHANGELOG.md section but no tag yet), the description tagging would publish, failing when
 //       it is empty; otherwise the plan (exit 0 even when there is nothing to release).
+//   node scripts/release.mjs updater <version> --update <file.app.tar.gz> --notes <file> --repo <owner/name> --out <dir>
+//       Puts the update (the .app.tar.gz the build made, renamed for the release) and latest.json in
+//       <dir>: latest.json, which installed copies of the Mac app read to learn of a new version, has
+//       the update's signature (its .sig file) and where it will be on the release.
+//       Refuses a signature from another key than tauri.conf.json's plugins.updater.pubkey (then
+//       no installed copy could take the update).
 //   node scripts/release.mjs verify <vX.Y.Z>
-//       Checks the published GitHub Release: not a draft, exactly one .dmg for that version, and
-//       a description equal to the CHANGELOG.md section at that tag. Needs `gh`.
+//       Checks the published GitHub Release: not a draft, exactly one .dmg for that version, a
+//       description equal to the CHANGELOG.md section at that tag, and (for a version that updates
+//       itself) the update and a latest.json offering it, signed with the app's key. Needs `gh`.
 //
 // Run from anywhere inside the repo; file arguments are relative to the folder you ran it from.
 // The rules themselves are in scripts/release-lib.mjs.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   cargoLockVersion,
@@ -47,6 +54,10 @@ import {
   setCargoTomlVersion,
   setJsonVersion,
   unreleasedLinesMissing,
+  updaterAssetName,
+  updaterKeyId,
+  updaterManifest,
+  updaterSignedVersion,
 } from "./release-lib.mjs";
 
 /** The Rust package of the app itself (src-tauri); the other crates keep their own versions. */
@@ -132,6 +143,15 @@ function checkFileVersions(version) {
   const wrong = Object.entries(fileVersions()).filter(([, v]) => v !== version);
   if (wrong.length) {
     fail(`the version files disagree with v${version}: ${wrong.map(([f, v]) => `${f} says ${v}`).join(", ")}`);
+  }
+  // Checked here, before the long build: a release whose installed copies couldn't take updates.
+  const updater = JSON.parse(read("src-tauri/tauri.conf.json")).plugins?.updater;
+  if (updater) {
+    try {
+      updaterKeyId(updater.pubkey, "pub");
+    } catch {
+      fail("plugins.updater.pubkey in src-tauri/tauri.conf.json isn't a key (run scripts/updater-key.sh)");
+    }
   }
 }
 
@@ -322,8 +342,100 @@ function verify(argv) {
   if (expected && lf(release.body).trim() !== expected) {
     problems.push("the release description differs from the CHANGELOG.md section");
   }
+  problems.push(...updaterProblems(tag, version, release.assets));
   if (problems.length) fail(`${tag} at ${release.url}:\n  - ${problems.join("\n  - ")}`);
   process.stdout.write(`${tag} is published at ${release.url}: ${dmgs[0].name} (${dmgs[0].size} bytes), and the description matches CHANGELOG.md.\n`);
+}
+
+/** Why an update signed `signature` couldn't be installed by copies with `pubkey`, or null. */
+function keyMismatch(pubkey, signature) {
+  let want;
+  try {
+    want = updaterKeyId(pubkey, "pub");
+  } catch {
+    return "plugins.updater.pubkey in src-tauri/tauri.conf.json isn't a key (run scripts/updater-key.sh)";
+  }
+  let got;
+  try {
+    got = updaterKeyId(signature, "sig");
+  } catch {
+    return "the update's signature can't be read";
+  }
+  if (got !== want) return `the update is signed with key ${got}, but tauri.conf.json's pubkey is key ${want}`;
+  return null;
+}
+
+function updater(argv) {
+  const valued = ["--update", "--notes", "--repo", "--out"];
+  const { pos, flags } = parseArgs(argv, valued);
+  checkFlags(flags, valued);
+  if (pos.length !== 1 || valued.some((f) => typeof flags[f] !== "string")) {
+    fail("usage: release.mjs updater <version> --update <file.app.tar.gz> --notes <file> --repo <owner/name> --out <dir>");
+  }
+  const version = pos[0].replace(/^v/, "");
+  const update = userPath(flags["--update"]);
+  if (!existsSync(`${update}.sig`)) {
+    fail(`no ${update}.sig: the build didn't sign the update (is TAURI_SIGNING_PRIVATE_KEY_PASSWORD right?)`);
+  }
+  const signature = readFileSync(`${update}.sig`, "utf8");
+  const pubkey = JSON.parse(read("src-tauri/tauri.conf.json")).plugins?.updater?.pubkey;
+  const mismatch = keyMismatch(pubkey, signature);
+  if (mismatch) fail(`installed copies couldn't take this update: ${mismatch}`);
+  // Copies install only an update signed for the version offered (requireSignedVersion).
+  const signedFor = updaterSignedVersion(signature);
+  if (signedFor !== version) {
+    fail(`installed copies couldn't take this update: it's signed for ${signedFor ?? "no version"}, not ${version}`);
+  }
+  const url = `https://github.com/${flags["--repo"]}/releases/download/v${version}/${updaterAssetName(version)}`;
+  let manifest;
+  try {
+    const notes = readFileSync(userPath(flags["--notes"]), "utf8");
+    manifest = updaterManifest({ version, notes, pubDate: new Date().toISOString(), signature, url });
+  } catch (e) {
+    fail(String(e.message ?? e));
+  }
+  const out = userPath(flags["--out"]);
+  // The name latest.json points at, from the same place.
+  copyFileSync(update, join(out, updaterAssetName(version)));
+  writeFileSync(join(out, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+/** Problems with a release's update for installed copies: the file, and latest.json offering it. */
+function updaterProblems(tag, version, assets) {
+  let conf;
+  try {
+    conf = JSON.parse(git(["show", `${tag}:src-tauri/tauri.conf.json`]));
+  } catch {
+    return [];
+  }
+  // Versions from before the app updated itself have neither.
+  if (!conf.plugins?.updater) return [];
+  const problems = [];
+  const name = updaterAssetName(version);
+  if (!assets.some((a) => a.name === name)) problems.push(`no ${name} (the update)`);
+  if (!assets.some((a) => a.name === "latest.json")) return [...problems, "no latest.json"];
+  let manifest;
+  try {
+    manifest = JSON.parse(
+      execFileSync("gh", ["release", "download", tag, "--pattern", "latest.json", "--output", "-"], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }),
+    );
+  } catch (e) {
+    return [...problems, `can't read latest.json (${String(e.stderr ?? e.message).trim()})`];
+  }
+  if (manifest.version !== version) problems.push(`latest.json offers ${manifest.version}, not ${version}`);
+  for (const mac of ["darwin-aarch64", "darwin-x86_64"]) {
+    const p = manifest.platforms?.[mac];
+    if (!p?.url?.endsWith(`/${tag}/${name}`)) problems.push(`latest.json points ${mac} at ${p?.url}`);
+    const mismatch = keyMismatch(conf.plugins.updater.pubkey, p?.signature ?? "");
+    if (mismatch) problems.push(`latest.json's update for ${mac}: ${mismatch}`);
+    const signedFor = updaterSignedVersion(p?.signature ?? "");
+    if (signedFor !== version) problems.push(`latest.json's update for ${mac} is signed for ${signedFor ?? "no version"}`);
+  }
+  return problems;
 }
 
 function localDate() {
@@ -333,8 +445,8 @@ function localDate() {
 }
 
 const [command, ...rest] = process.argv.slice(2);
-const commands = { plan, prepare, notes, verify, "dry-run": dryRun };
+const commands = { plan, prepare, notes, updater, verify, "dry-run": dryRun };
 if (!Object.hasOwn(commands, command)) {
-  fail("usage: release.mjs plan | prepare | notes | verify | dry-run (see the top of scripts/release.mjs)");
+  fail("usage: release.mjs plan | prepare | notes | updater | verify | dry-run (see the top of scripts/release.mjs)");
 }
 commands[command](rest);

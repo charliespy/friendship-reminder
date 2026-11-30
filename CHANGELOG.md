@@ -9,6 +9,18 @@ word for word, so it is short and in plain words, under **New**, **Fixed**, **Ch
 
 ## [Unreleased]
 
+### New
+
+- On the Mac, Friendship Reminder looks for a new version once a day and, when there is one, says
+  so in the menu bar list and in Settings › General, with **Install and Restart**. You can turn the
+  daily check off there, or click **Check Now**. It asks GitHub for the latest version and sends
+  nothing about you.
+
+### Good to know
+
+- Copies from before this version can't update themselves: download this one once by hand. From
+  then on, new versions install from inside the app.
+
 ## [0.5.0] - 2026-11-30
 
 ### New

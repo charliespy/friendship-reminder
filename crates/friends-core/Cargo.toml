@@ -11,3 +11,5 @@ chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 uuid = { version = "1", features = ["v4"] }
+# Reading the updater's public key (a base64-encoded minisign key), to know it's a real one.
+base64 = "0.23"

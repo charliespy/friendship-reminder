@@ -72,9 +72,11 @@ fields, pipelines or scores, only a name, a rhythm, and the last time you were i
   copy changes must keep them.
 - The web page loads no web fonts and makes no network requests: the content security policy
   allows only the app's own files. Signing in to a Friendship Reminder account (optional) and syncing with it
-  are the only network use: the sign-in page opens in the browser (Apple's own sign-in sheet on
+  are the only network use with your data: the sign-in page opens in the browser (Apple's own sign-in sheet on
 iPhone), and the app's own requests
-  (signing in, syncing) go from the Rust side.
+  (signing in, syncing) go from the Rust side. The Mac app also asks GitHub, once a day (unless
+  turned off in Settings › General), for its latest version, sending nothing about the user; a new
+  version installs only when signed with the app's own key, and only when the user says.
 
 ## Brand Commitments
 

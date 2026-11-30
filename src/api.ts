@@ -67,6 +67,8 @@ export interface View {
   guideLeft: GuideStep[];
   /** "Not now" was pressed twice on the offer to turn on notifications, on this device: it stays away. */
   notificationsDeclined: boolean;
+  /** The Mac app looks for a new version of itself on its own (on this device). */
+  checkUpdates: boolean;
 }
 
 /** A card in the address book, as the picker shows it. */
@@ -149,6 +151,31 @@ export type ShowPane = "people" | "addPerson";
  */
 export type ShowRequest = { show: "person"; id: number } | { show: "missingPerson" } | { show: ShowPane };
 
+/** A new version of the Mac app, as the windows show it (the iPhone's come from TestFlight). */
+export interface UpdateStatus {
+  /** Goes up with every change: a window keeps the newest of what it hears. */
+  seq: number;
+  /** This version (empty until the app has started looking after updates). */
+  current: string;
+  /** This copy can update itself (its build has the app's key). */
+  canUpdate: boolean;
+  /** A newer version ready to install. */
+  available: string | null;
+  /** Looking now. */
+  checking: boolean;
+  /** Downloading and installing now (the app restarts after). */
+  installing: boolean;
+  /** When it last looked and heard back, in milliseconds since 1970. */
+  lastChecked: number | null;
+  /** Why the last look didn't work (it tries again later). */
+  error: string | null;
+  /** Why the last install didn't work, until the next look. */
+  installError: string | null;
+}
+
+/** Sent to every window when what's known about a new version changes, with the new status. */
+export const UPDATE_CHANGED = "update-changed";
+
 /** Sent to every window when the account changes, with the new account. */
 export const ACCOUNT_CHANGED = "account-changed";
 
@@ -230,6 +257,16 @@ export const api = {
   /** What this window was asked to show (a link from a contact card, say), once (null when nothing is waiting). */
   takeShowRequest: () => invoke<ShowRequest | null>("take_show_request"),
   onShowRequest: (f: () => void): Promise<UnlistenFn> => listen(SHOW_REQUEST, () => f()),
+  /** The Mac: what's known about a new version. (The iPhone has no such command: it rejects.) */
+  updateStatus: () => invoke<UpdateStatus>("update_status"),
+  /** The Mac: looks for a new version now. */
+  checkForUpdate: () => invoke<UpdateStatus>("check_for_update"),
+  /** The Mac: installs the new version and restarts into it. */
+  installUpdate: () => invoke<void>("install_update"),
+  /** The Mac: whether it looks for a new version on its own, on this device. */
+  setCheckUpdates: (on: boolean) => invoke<Answer>("set_check_updates", { on }),
+  onUpdateChanged: (f: (u: UpdateStatus) => void): Promise<UnlistenFn> =>
+    listen<UpdateStatus>(UPDATE_CHANGED, (e) => f(e.payload)),
   onAccountChanged: (f: (a: Account) => void): Promise<UnlistenFn> =>
     listen<Account>(ACCOUNT_CHANGED, (e) => f(e.payload)),
 };
