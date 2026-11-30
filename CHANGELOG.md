@@ -20,6 +20,11 @@ word for word, so it is short and in plain words, under **New**, **Fixed**, **Ch
 - With nobody in your list yet, People and Today offer buttons to add someone from Contacts or by
   name.
 
+### Fixed
+
+- The iPhone app's home-screen icon is now Friendship Reminder's own, as on the Mac, in place of a
+  placeholder.
+
 ## [0.3.0] - 2026-11-26
 
 ### New
