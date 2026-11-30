@@ -110,10 +110,7 @@ fn missed_targets_are_caught_up_and_booked_with_the_missed_text() {
     assert_eq!(plan.len(), 1);
     assert_eq!(plan[0].person, ada);
     assert!(plan[0].date >= later);
-    assert_eq!(
-        plan[0].body,
-        "You meant to reach out to Ada — there's still time this round."
-    );
+    assert_eq!(plan[0].body, "Still a good time to reach out to Ada.");
     let person = &app.view(later).people[0].person;
     assert!(person.overdue);
     assert_eq!(plan[0].date, person.notification_date);
@@ -148,7 +145,7 @@ fn the_text_says_when_a_target_was_missed() {
     person.overdue = true;
     assert_eq!(
         reminder_text(&person),
-        "You meant to reach out to Ada — there's still time this round."
+        "Still a good time to reach out to Ada."
     );
 }
 
