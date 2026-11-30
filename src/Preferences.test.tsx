@@ -114,14 +114,14 @@ describe("Preferences", () => {
     takeShownPerson.mockResolvedValueOnce({ show: "missingPerson" });
     await open(view([MAYA]));
     expect(tab(/^People/).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("status").textContent).toBe("That person isn't in your list any more.");
+    expect(screen.getByText("That person isn't in your list any more.").closest("[role=status]")).toBeTruthy();
   });
 
-  it("opened from the dropdown's Add people…, focuses Add person", async () => {
+  it("opened from the dropdown's Add people…, focuses the empty list's Add from Contacts…", async () => {
     takeShownPerson.mockResolvedValueOnce({ show: "addPerson" });
     await open(view([]));
     expect(tab(/^People/).getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add person" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add from Contacts…" }));
   });
 
   it("greys the selected tab while the window isn't in front", async () => {
