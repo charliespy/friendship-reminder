@@ -52,7 +52,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE-WITH-THE-OUTPUT-OF-scripts/updater-key.sh",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZDMjE2OEUwM0E5ODgyMkUKUldRdWdwZzY0R2doL0dZZzZPWDhhZm5SRzBFRTJhOUxialdJVzBTUERRWXl5NGxLQ0drTDRiM3AK",
       "endpoints": [
         "https://github.com/charliespy/friendship-reminder/releases/latest/download/latest.json"
       ],
