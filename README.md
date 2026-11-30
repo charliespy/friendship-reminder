@@ -95,8 +95,8 @@ where the phone does:
   as sent: the person shows in Today instead.
 - **Notifications are asked for when you turn reminders on**, not at launch: once the list has
   people, Today shows a card that says what reminders are, and iOS asks after you tap Turn on
-  reminders there or on the first-run guide's last page, You're set (or Allow notifications in
-  Settings).
+  reminders on that card or on the first-run guide's last page ("You're set"), or Allow
+  notifications in Settings.
 - **Sign in with Apple is Apple's own sheet** (`ASAuthorizationController`, in
   `src-tauri/plugins/phone-sheets`). It hands the app an identity token, which Supabase trades for a
   session, so add the iPhone app's ID (`io.github.charliespy.friends`) to the Apple provider's
