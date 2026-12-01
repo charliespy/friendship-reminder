@@ -59,6 +59,23 @@ test("long names in People are cut short and keep their tag", async ({ page, req
   }
 });
 
+test("People's Select and + buttons line up with the list's right edge", async ({ page, request }) => {
+  await seed(request, { people: SAMPLE });
+  for (const width of [393, 430]) {
+    await page.setViewportSize({ width, height: 852 });
+    await page.goto("/phone.html");
+    await page.getByRole("tab", { name: "People" }).click();
+    const list = (await page.locator(".people-list").boundingBox())!;
+    const right = list.x + list.width;
+    const add = (await page.locator("#add-person").boundingBox())!;
+    expect(Math.abs(add.x + add.width - right)).toBeLessThanOrEqual(1);
+    // In Select mode, Done takes the + button's place at the edge.
+    await page.getByRole("button", { name: "Select" }).click();
+    const done = (await page.getByRole("button", { name: "Done", exact: true }).boundingBox())!;
+    expect(Math.abs(done.x + done.width - right)).toBeLessThanOrEqual(1);
+  }
+});
+
 test("Settings has no Open at login on the phone", async ({ page, request }) => {
   await seed(request);
   await page.goto("/phone.html");

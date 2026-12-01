@@ -1424,6 +1424,9 @@ button.done-option:disabled {
    buttons. */
 .phone .pane-header {
   display: grid;
+  /* Not the Mac header's space-between: it would keep the column only as wide as the subtitle,
+     and the buttons would stop short of the right edge. */
+  justify-content: normal;
   grid-template-rows: minmax(var(--toolbar-row), auto) auto;
   row-gap: var(--space-2);
   margin-bottom: var(--space-4);
