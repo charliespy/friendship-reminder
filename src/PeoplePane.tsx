@@ -338,6 +338,7 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
   const [confirming, setConfirming] = useState(false);
   // Cancel on the delete question sends focus back to Delete selected…, which comes back in its place.
   const backToDeleteChosen = useRef(false);
+  const selectionBar = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const del = useAction();
 
@@ -494,12 +495,22 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
     }
   });
 
+  /** Close the delete question; if focus was on it (Cancel, or Cmd+A there), it goes back to Delete selected…. */
+  const closeQuestion = () => {
+    if (confirming && selectionBar.current?.contains(document.activeElement)) backToDeleteChosen.current = true;
+    setConfirming(false);
+  };
+  // Delete selected… didn't come back (Select mode ended in the same update): don't move focus later.
+  useEffect(() => {
+    if (!confirming) backToDeleteChosen.current = false;
+  });
+
   const select = (id: number, on: boolean) => {
     const next = kept();
     if (on) next.add(id);
     else next.delete(id);
     setSelected(next);
-    setConfirming(false);
+    closeQuestion();
     del.setError(null);
   };
 
@@ -510,7 +521,7 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
       else next.delete(p.id);
     }
     setSelected(next);
-    setConfirming(false);
+    closeQuestion();
     del.setError(null);
   };
 
@@ -728,7 +739,7 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
       )}
 
       {selecting && (
-        <div className="selection-bar" role="region" aria-label="Selected people">
+        <div ref={selectionBar} className="selection-bar" role="region" aria-label="Selected people">
           <span className="count">{chosen.length === 0 ? "None selected" : `${chosen.length} selected`}</span>
           {/* Each with its own key, so the question's buttons are new ones (autoFocus runs) and not the bar's, reused. */}
           {confirming ? (
@@ -740,10 +751,7 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
               <button
                 className="btn btn-quiet btn-sm"
                 autoFocus
-                onClick={() => {
-                  backToDeleteChosen.current = true;
-                  setConfirming(false);
-                }}
+                onClick={closeQuestion}
               >
                 Cancel
               </button>
@@ -766,8 +774,11 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
                 ref={(el) => {
                   if (el && backToDeleteChosen.current) {
                     backToDeleteChosen.current = false;
-                    // Disabled when the search now hides everyone ticked: then the bar's first button.
-                    (el.disabled ? el.parentElement?.querySelector<HTMLElement>(".btn:enabled") : el)?.focus();
+                    // Disabled when the search now hides everyone ticked: then the bar's first button, else Done.
+                    (el.disabled
+                      ? (el.parentElement?.querySelector<HTMLElement>(".btn:enabled") ?? selectButton.current)
+                      : el
+                    )?.focus();
                   }
                 }}
                 onClick={() => setConfirming(true)}
