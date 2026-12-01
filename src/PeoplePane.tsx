@@ -496,8 +496,12 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
   });
 
   /** Close the delete question; if focus was on it (Cancel, or Cmd+A there), it goes back to Delete selected…. */
+  // Not while a delete runs: it empties the selection and disables that button, and focus then goes
+  // to the next person's row instead (returnFocus).
   const closeQuestion = () => {
-    if (confirming && selectionBar.current?.contains(document.activeElement)) backToDeleteChosen.current = true;
+    if (confirming && !del.busy && selectionBar.current?.contains(document.activeElement)) {
+      backToDeleteChosen.current = true;
+    }
     setConfirming(false);
   };
   // Delete selected… didn't come back (Select mode ended in the same update): don't move focus later.

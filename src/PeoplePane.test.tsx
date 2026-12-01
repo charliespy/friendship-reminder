@@ -498,6 +498,22 @@ describe("PeoplePane", () => {
     expect(document.activeElement).toBe(checkbox("Lena Fischer"));
   });
 
+  it("after Cancel while a delete runs, focuses the person in the deleted one's place, not the disabled Delete selected…", async () => {
+    const { rerender } = render(<PeoplePane view={view([MAYA, THEO, LENA])} />);
+    await startSelecting();
+    fireEvent.click(checkbox("Theo Marsh"));
+    await click(button("Delete selected…"));
+    let finish!: (v: View) => void;
+    deletePeople.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await click(button("Delete"));
+    const cancel = button("Cancel");
+    cancel.focus();
+    await click(cancel);
+    rerender(<PeoplePane view={view([MAYA, LENA])} />);
+    await act(async () => finish(view([MAYA, LENA])));
+    expect(document.activeElement).toBe(checkbox("Lena Fischer"));
+  });
+
   it("after a delete, focuses the person who took the deleted one's place even if the list was reordered", async () => {
     const { rerender } = render(<PeoplePane view={view([MAYA, THEO, LENA])} />);
     await startSelecting();
