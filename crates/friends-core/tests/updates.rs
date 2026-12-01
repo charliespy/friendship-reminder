@@ -176,11 +176,13 @@ fn a_key_line_that_isn_t_a_minisign_key_is_refused() {
     assert!(!is_update_key(&key_file(
         &[b"XX".as_slice(), &[1; 8], &[7; 32]].concat()
     )));
-    // A real key without the comment line before it.
+    // A real key under a first line that isn't minisign's comment line.
     let payload = [b"Ed".as_slice(), &[1; 8], &[7; 32]].concat();
-    assert!(!is_update_key(&b64(
-        format!("{}\n", b64(&payload)).as_bytes()
-    )));
+    assert!(!is_update_key(&b64(format!(
+        "minisign public key\n{}\n",
+        b64(&payload)
+    )
+    .as_bytes())));
 }
 
 #[test]
@@ -202,7 +204,8 @@ fn an_answer_it_can_t_read_says_so_and_keeps_what_it_knew() {
     assert!(!u.view().checking);
     assert_eq!(u.view().available.as_deref(), Some("0.6.0"));
     assert_eq!(u.view().last_checked, Some(DAY));
-    // It didn't hear back, so it tries again an hour after this look, not a day.
+    // No answer it could use, so `last_checked` stays put and it tries again an hour after this
+    // look, not a day.
     assert!(!u.due(2 * DAY + HOUR / 2));
     assert!(u.due(2 * DAY + HOUR));
 
