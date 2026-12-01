@@ -29,6 +29,7 @@ function PersonForm({
   initial,
   today,
   heading,
+  who,
   submitLabel,
   onSubmit,
   onCancel,
@@ -39,6 +40,8 @@ function PersonForm({
   today: string;
   /** Shown over the fields, and names the form ("Edit Theo Marsh"); the submit label otherwise. */
   heading?: string;
+  /** Edit only: the person's name, shown with their disc at the top of the opened row. */
+  who?: string;
   submitLabel: string;
   /** `opened` is the draft as the form first showed it. */
   onSubmit: (d: Draft, opened: Draft) => Promise<unknown>;
@@ -90,11 +93,21 @@ function PersonForm({
       aria-labelledby={heading ? headingId : undefined}
       noValidate
     >
-      {heading && (
-        <h3 className="form-heading" id={headingId}>
-          {heading}
-        </h3>
-      )}
+      {heading &&
+        (who ? (
+          // The row opens up: their disc and name on top, as in the row it replaces. The heading still
+          // reads "Edit Theo Marsh" to a screen reader.
+          <div className="form-who">
+            <Avatar name={who} />
+            <h3 className="form-heading" id={headingId} aria-label={heading}>
+              {who}
+            </h3>
+          </div>
+        ) : (
+          <h3 className="form-heading" id={headingId}>
+            {heading}
+          </h3>
+        ))}
       {onImport && (
         <div className="import-row">
           <span className="choice-text">Add one or more people from your contacts.</span>
@@ -534,6 +547,7 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
       initial={{ name: p.name, frequencyDays: p.frequencyDays, lastConnected: p.lastConnected }}
       today={view.today}
       heading={`Edit ${p.name}`}
+      who={p.name}
       submitLabel="Save changes"
       onSubmit={(d, opened) =>
         api.updatePerson({
@@ -567,7 +581,11 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
             </button>
             {!selecting && (
               <button ref={addButton} id="add-person" className="btn btn-primary" onClick={() => startAdding(false)}>
-                Add person
+                {/* On iPhone, a round + button of glass, as in iOS 26's toolbars; on the Mac, the words. */}
+                <svg className="btn-icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M10 4v12M4 10h12" />
+                </svg>
+                <span className="btn-label">Add person</span>
               </button>
             )}
           </div>

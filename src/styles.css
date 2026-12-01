@@ -45,6 +45,27 @@
   --raise: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 0.5px 1px rgb(0 0 0 / 14%);
   --group-edge: 0 0 0 0.5px rgb(0 0 0 / 7%);
 
+  /*
+   * Liquid Glass, as in macOS 26 and iOS 26. Glass is for what floats over the content (bars, the
+   * sidebar, sheets, the Undo line); the content's own groups stay solid. The window under it all
+   * has a faint wash of the accent, so the glass has something to show.
+   */
+  --wash: rgb(0 122 255 / 7%);
+  --ground:
+    radial-gradient(120% 70% at 0% 0%, var(--wash), transparent 65%),
+    radial-gradient(90% 60% at 100% 100%, var(--wash), transparent 70%), var(--window);
+  --glass: rgb(255 255 255 / 72%);
+  --glass-thick: rgb(252 252 254 / 82%);
+  --glass-blur: blur(22px) saturate(180%);
+  /* Glass's edge: a bright rim on top, a fine line round it. */
+  --glass-rim: inset 0 0.5px 0 rgb(255 255 255 / 95%), inset 0 0 0 0.5px rgb(255 255 255 / 50%),
+    0 0 0 0.5px rgb(0 0 0 / 8%);
+  /* What floats: a soft drop. Groups sit just off the window (Lift). */
+  --float: 0 2px 6px rgb(0 0 0 / 6%), 0 12px 32px rgb(0 0 0 / 12%);
+  --lift: 0 0 0 0.5px rgb(0 0 0 / 6%), 0 1px 3px rgb(0 0 0 / 5%);
+  /* The row being edited: a faint shade, not a colour. */
+  --open-row: rgb(0 0 0 / 2.5%);
+
   --font:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue",
     sans-serif;
@@ -65,6 +86,8 @@
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
+  --radius-xl: 14px;
+  --pill: 999px;
 
   --row: 48px;
   --disc: 28px;
@@ -116,6 +139,15 @@
     --raise: 0 0 0 0.5px rgb(255 255 255 / 8%), 0 0.5px 1px rgb(0 0 0 / 40%);
     --group-edge: 0 0 0 0.5px rgb(255 255 255 / 6%);
 
+    --wash: rgb(10 132 255 / 9%);
+    --glass: rgb(44 44 48 / 66%);
+    --glass-thick: rgb(40 40 44 / 78%);
+    --glass-rim: inset 0 0.5px 0 rgb(255 255 255 / 16%), inset 0 0 0 0.5px rgb(255 255 255 / 9%),
+      0 0 0 0.5px rgb(0 0 0 / 50%);
+    --float: 0 2px 6px rgb(0 0 0 / 30%), 0 12px 32px rgb(0 0 0 / 45%);
+    --lift: 0 0 0 0.5px rgb(255 255 255 / 7%), 0 1px 3px rgb(0 0 0 / 30%);
+    --open-row: rgb(255 255 255 / 4%);
+
     color-scheme: dark;
   }
 }
@@ -134,6 +166,7 @@
     --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
     --focus: color-mix(in srgb, var(--accent) 60%, transparent);
     --selection: color-mix(in srgb, var(--accent) 22%, transparent);
+    --wash: color-mix(in srgb, var(--accent) 7%, transparent);
   }
 }
 
@@ -142,6 +175,7 @@
     (color: color-mix(in srgb, red 50%, blue)) {
     :root {
       --focus: color-mix(in srgb, var(--accent) 55%, transparent);
+      --wash: color-mix(in srgb, var(--accent) 9%, transparent);
     }
   }
 }
@@ -223,7 +257,8 @@ h3 {
   min-height: 26px;
   padding: 0 var(--space-3);
   border: none;
-  border-radius: var(--radius-sm);
+  /* Capsules, as in macOS 26 and iOS 26. */
+  border-radius: var(--pill);
   font-size: var(--text-md);
   font-weight: 500;
   white-space: nowrap;
@@ -237,7 +272,7 @@ h3 {
 .btn-primary {
   background: var(--accent);
   color: var(--on-accent);
-  box-shadow: var(--raise);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 30%), var(--raise);
 }
 
 .btn-primary:active:not(:disabled) {
@@ -271,7 +306,7 @@ h3 {
 .btn-danger {
   background: var(--danger-fill);
   color: #fff;
-  box-shadow: var(--raise);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 30%), var(--raise);
 }
 
 .btn-danger:active:not(:disabled) {
@@ -381,11 +416,11 @@ h3 {
   box-shadow: none;
 }
 
-/* macOS's inset grouped list: a white group on the window grey, edged by a hairline. */
+/* macOS's inset grouped list: a solid group on the window, rounded and lifted just off it. */
 .card {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--group);
-  box-shadow: var(--group-edge);
+  box-shadow: var(--lift);
 }
 
 .field {
@@ -405,7 +440,7 @@ h3 {
   height: 26px;
   padding: 0 var(--space-2);
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--group);
   box-shadow: inset 0 0 0 0.5px var(--separator-strong);
   transition: box-shadow 120ms var(--ease-out);
@@ -428,6 +463,7 @@ select.input {
   background: var(--control)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='12' viewBox='0 0 7 12'%3E%3Cpath d='M1 4.5 3.5 2 6 4.5M1 7.5 3.5 10 6 7.5' fill='none' stroke='%23636366' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     right var(--space-2) center / 7px 12px no-repeat;
+  border-radius: var(--pill);
   box-shadow: var(--raise);
   -webkit-appearance: none;
   appearance: none;
@@ -456,7 +492,7 @@ select.input:active:not(:disabled) {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  background: var(--window);
+  background: var(--ground);
 }
 
 .dropdown-header {
@@ -502,9 +538,9 @@ select.input:active:not(:disabled) {
 
 /* Who's due sits in a group; who's coming up is a plain list on the window. */
 .due-list {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--group);
-  box-shadow: var(--group-edge);
+  box-shadow: var(--lift);
 }
 
 .person-text {
@@ -557,9 +593,9 @@ select.input:active:not(:disabled) {
 
 .caught-up {
   padding: var(--space-3);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--group);
-  box-shadow: var(--group-edge);
+  box-shadow: var(--lift);
   color: var(--label-2);
   font-weight: 500;
   text-align: center;
@@ -577,7 +613,7 @@ select.input:active:not(:disabled) {
   justify-content: space-between;
   margin-top: auto;
   padding: var(--space-1) var(--space-2);
-  border-top: 0.5px solid var(--separator-strong);
+  border-top: 0.5px solid var(--separator);
 }
 
 .dropdown-footer .btn {
@@ -585,21 +621,26 @@ select.input:active:not(:disabled) {
   font-weight: 400;
 }
 
-/* Preferences: a source-list sidebar and grouped lists, like System Settings. */
+/* Preferences: a source-list sidebar and grouped lists, like System Settings. On macOS 26 the
+   sidebar floats as a pane of glass inside the window. Nothing scrolls behind it, so it needs no
+   blur: glass's fill, rim and drop are enough. */
 
 .prefs {
   display: grid;
-  grid-template-columns: 168px 1fr;
+  grid-template-columns: 184px 1fr;
   height: 100%;
+  background: var(--ground);
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  margin: var(--space-2) 0 var(--space-2) var(--space-2);
   padding: var(--space-3) var(--space-2);
-  border-right: 0.5px solid var(--separator-strong);
-  background: var(--sidebar);
+  border-radius: var(--radius-xl);
+  background: var(--glass-thick);
+  box-shadow: var(--glass-rim), var(--float);
 }
 
 .sidebar .wordmark {
@@ -614,10 +655,10 @@ select.input:active:not(:disabled) {
   width: 100%;
   align-items: center;
   justify-content: space-between;
-  height: 28px;
+  height: 30px;
   padding: 0 var(--space-2);
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: none;
   color: var(--label);
   font-weight: 400;
@@ -649,7 +690,6 @@ select.input:active:not(:disabled) {
 .pane {
   overflow-y: auto;
   padding: var(--space-5) var(--space-5) var(--space-6);
-  background: var(--window);
 }
 
 .pane-header {
@@ -751,7 +791,7 @@ select.input:active:not(:disabled) {
   margin: 0;
 }
 
-/* Edit in place of the person's row, under a heading that names them. */
+/* A form's heading. */
 .form-heading {
   margin: 0 0 var(--space-3);
   font-size: var(--text-lg);
@@ -759,10 +799,27 @@ select.input:active:not(:disabled) {
   line-height: 1.25;
 }
 
+/* Edit: the person's row opens up where it is, keeping their disc and name on top, on a faint
+   shade rather than a colour. */
 .list-row.edit-row {
   display: block;
   padding: var(--space-4);
-  background: var(--accent-tint);
+  background: var(--open-row);
+}
+
+.form-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+}
+
+.form-who .form-heading {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Delete… in the edit form, at the far left of its buttons. */
@@ -775,6 +832,12 @@ select.input:active:not(:disabled) {
 
 .phone .btn-quiet.btn-destructive {
   margin-left: 0;
+}
+
+/* (iOS's quiet buttons are the accent; Delete… stays red.) */
+.phone .btn-quiet.btn-destructive,
+.phone .btn-quiet.btn-destructive:hover:not(:disabled) {
+  color: var(--danger);
 }
 
 .btn-quiet.btn-destructive:hover:not(:disabled) {
@@ -867,15 +930,15 @@ select.input:active:not(:disabled) {
 
 /* Row tints keep to the group's rounded corners. */
 .people-list > li:first-child {
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
 }
 
 .people-list > li:last-child {
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
 }
 
 .people-list > li:only-child {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
 }
 
 /* People's rows: a long name is cut short with "…" and its tag stays whole after it. */
@@ -936,9 +999,12 @@ select.input:active:not(:disabled) {
   gap: var(--space-2);
   margin-top: var(--space-3);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-lg);
-  background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--window);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 10%);
+  border-radius: var(--radius-xl);
+  /* Glass, floating over the list as it scrolls under. */
+  background: var(--glass-thick);
+  box-shadow: var(--glass-rim), var(--float);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 .selection-bar .count {
@@ -958,9 +1024,9 @@ select.input:active:not(:disabled) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--group);
-  box-shadow: var(--group-edge);
+  box-shadow: var(--lift);
 }
 
 .choice {
@@ -1116,10 +1182,13 @@ select.input:active:not(:disabled) {
   max-width: none;
   padding: 0;
   border: none;
-  border-radius: var(--radius-lg);
-  background: var(--window);
+  /* A sheet of glass over the dimmed window. */
+  border-radius: 18px;
+  background: var(--glass-thick);
   color: var(--label);
-  box-shadow: 0 10px 32px rgb(0 0 0 / 28%), var(--group-edge);
+  box-shadow: var(--glass-rim), var(--float);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 .done-dialog::backdrop {
@@ -1150,9 +1219,9 @@ select.input:active:not(:disabled) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--group);
-  box-shadow: var(--group-edge);
+  box-shadow: var(--lift);
 }
 
 .done-option {
@@ -1285,14 +1354,21 @@ button.done-option:disabled {
   --text-md: 1rem; /* 17 */
   --text-lg: 1.176rem; /* 20 */
   --text-xl: 2rem; /* 34 */
-  --tabbar: 50px;
+  /* The floating tab bar: its height, its gap from the bottom of the screen, and so where its top is. */
+  --tabbar: 62px;
+  --tabbar-bottom: max(var(--space-3), calc(env(safe-area-inset-bottom) - var(--space-1)));
+  --tabbar-top: calc(var(--tabbar) + var(--tabbar-bottom));
 
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
+  /* iOS 26's rounder shapes: groups and sheets at 26 pt, fields at 12. */
+  --radius-sm: 12px;
+  --radius-md: 14px;
+  --radius-lg: 26px;
+  --radius-xl: 26px;
 
   --row: 56px;
   --disc: 36px;
+  /* iOS's groups sit flat on the window. */
+  --lift: none;
 
   font-size: 17px;
   line-height: 1.3;
@@ -1314,6 +1390,7 @@ button.done-option:disabled {
     --control: rgb(118 118 128 / 24%);
     --control-down: rgb(118 118 128 / 36%);
     --separator: rgb(255 255 255 / 14%);
+    --wash: rgb(10 132 255 / 14%);
   }
 }
 
@@ -1321,10 +1398,10 @@ button.done-option:disabled {
   display: flex;
   flex-direction: column;
   min-height: 100%;
-  background: var(--window);
+  background: var(--ground);
 }
 
-/* The status bar sits over the page; this keeps scrolled content from showing through it. */
+/* The status bar sits over the page; this strip of glass blurs the content scrolled under it. */
 .phone::before {
   position: fixed;
   z-index: 2;
@@ -1332,7 +1409,9 @@ button.done-option:disabled {
   right: 0;
   left: 0;
   height: env(safe-area-inset-top);
-  background: var(--window);
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   content: "";
 }
 
@@ -1348,7 +1427,7 @@ button.done-option:disabled {
 
 .phone .pane-header h2 {
   font-size: var(--text-xl);
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
   line-height: 1.2;
 }
 
@@ -1359,7 +1438,10 @@ button.done-option:disabled {
 .phone .btn {
   min-height: 44px;
   padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
+}
+
+.phone .btn-primary {
+  font-weight: 600;
 }
 
 .phone .btn-sm {
@@ -1519,21 +1601,82 @@ button.done-option:disabled {
 
 /* The bar sits over the list just above the tab bar, so it stays in view after selecting far down. */
 .phone .selection-bar {
-  bottom: calc(50px + env(safe-area-inset-bottom) + var(--space-2));
+  bottom: calc(var(--tabbar-top) + var(--space-2));
   padding: var(--space-2) var(--space-3);
 }
 
+/*
+ * People's buttons (Select, and Add as a round +) are capsules of glass at the top right, level
+ * with the large title, as in iOS 26's toolbars. They sit over the header rather than in its row,
+ * so the title doesn't move when they hide (while adding or editing).
+ */
+.phone #pane-people .pane-header {
+  position: relative;
+}
+
 .phone .pane-header-actions {
-  align-self: flex-start;
-  gap: var(--space-4);
+  position: absolute;
+  top: 0;
+  right: 0;
+  gap: var(--space-2);
 }
 
 .phone .pane-header-actions .btn {
-  padding: 0;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  background: var(--glass-thick);
+  box-shadow: var(--glass-rim), 0 1px 4px rgb(0 0 0 / 6%);
+  color: var(--label);
+  font-weight: 500;
+}
+
+.phone .pane-header-actions .btn.select-toggle.is-on {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+
+.btn-icon {
+  display: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
 }
 
 .phone .list-row.edit-row {
   padding: var(--space-4);
+}
+
+/* The opened row on iPhone shows the disc that People's rows leave out. */
+.phone .form-who .avatar {
+  display: inline-grid;
+}
+
+.phone .form-who .form-heading {
+  font-size: var(--text-lg);
+}
+
+/* Its buttons: Delete… and Cancel side by side, then Save across the width under them, in the
+   order a screen reader meets them. */
+.phone .form-inline .form-actions:not(.confirm-actions) {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.phone .form-inline .form-actions:not(.confirm-actions) .btn-quiet {
+  flex: 1;
+}
+
+.phone .form-inline .form-actions:not(.confirm-actions) .btn-primary {
+  flex: 1 0 100%;
+  min-height: 50px;
+}
+
+.phone .btn-quiet.btn-destructive {
+  margin-right: 0;
 }
 
 /* iOS selection circles: an empty ring, filled with the accent and a white tick when chosen. */
@@ -1560,12 +1703,21 @@ button.done-option:disabled {
 
 /* The Add button reads as iOS's plain top-right action, beside the large title. */
 .phone #pane-people .pane-header .btn-primary {
-  align-self: flex-start;
+  width: 44px;
   padding: 0;
-  box-shadow: none;
-  background: none;
-  color: var(--accent);
-  font-weight: 400;
+}
+
+.phone #pane-people .pane-header .btn-primary .btn-icon {
+  display: block;
+}
+
+.phone #pane-people .pane-header .btn-primary .btn-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .phone .list-row .btn + .btn {
@@ -1586,20 +1738,30 @@ button.done-option:disabled {
 }
 
 .phone .field > span {
+  padding: 0 var(--space-1);
+  color: var(--label-2);
   font-size: var(--text-xs);
+  font-weight: 500;
 }
 
+/* Fields are filled, not outlined, as in iOS 26's forms. */
 .phone .input {
   width: 100%;
   height: auto;
   min-height: 44px;
   padding: 0 var(--space-3);
+  background-color: var(--control);
+  box-shadow: none;
   font-size: var(--text-md);
 }
 
 /* iOS fields show the caret, not a glow: just the accent edge. */
 .phone .input:focus {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.phone .input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
 }
 
 /* iOS draws pickers and date fields as bare centred text; give them the same box as a text field. */
@@ -1617,8 +1779,7 @@ button.done-option:disabled {
 
 .phone select.input {
   padding-right: calc(var(--space-3) * 2 + 10px);
-  background-color: var(--group);
-  box-shadow: inset 0 0 0 0.5px var(--separator-strong);
+  border-radius: var(--radius-sm);
   background-size: 10px 16px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M1.5 6 5 2.5 8.5 6M1.5 10 5 13.5 8.5 10' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-position: right var(--space-3) center;
@@ -1735,28 +1896,32 @@ button.done-option:disabled {
   padding: 0 var(--space-4);
 }
 
-/* The tab bar: translucent over the page, like iOS's. */
+/* The tab bar: a capsule of glass floating over the page, as in iOS 26; the chosen tab sits in a
+   grey lens. Without backdrop blur, the glass is thicker. */
 .tabbar {
   position: sticky;
   z-index: 2;
-  bottom: 0;
-  padding-bottom: env(safe-area-inset-bottom);
-  border-top: 0.5px solid var(--separator-strong);
-  background: var(--group);
+  bottom: var(--tabbar-bottom);
+  margin: 0 var(--space-4) var(--tabbar-bottom);
+  padding: var(--space-1);
+  border-radius: var(--pill);
+  background: var(--glass-thick);
+  box-shadow: var(--glass-rim), var(--float);
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .tabbar {
-    background: color-mix(in srgb, var(--group) 88%, transparent);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    backdrop-filter: blur(24px) saturate(180%);
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
   }
 }
 
 .tabbar [role="tablist"] {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  height: var(--tabbar);
+  gap: var(--space-1);
+  height: calc(var(--tabbar) - 2 * var(--space-1));
 }
 
 .tabbar-item {
@@ -1767,20 +1932,22 @@ button.done-option:disabled {
   gap: 1px;
   padding: 0;
   border: 0;
+  border-radius: var(--pill);
   background: none;
-  color: var(--label-2);
+  color: var(--label);
   font-size: 10px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .tabbar-item[aria-selected="true"] {
+  background: var(--control);
   color: var(--accent);
 }
 
 .tabbar-icon {
   position: relative;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
 }
 
 .tabbar-icon svg {
@@ -1795,8 +1962,8 @@ button.done-option:disabled {
 
 .tabbar-badge {
   position: absolute;
-  top: -2px;
-  left: 17px;
+  top: -3px;
+  left: 15px;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
@@ -1838,6 +2005,8 @@ button.done-option:disabled {
   border-radius: 0;
   background: none;
   box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .phone-app .done-dialog::backdrop {
@@ -1852,7 +2021,7 @@ button.done-option:disabled {
 .phone-app .done-title {
   padding: var(--space-4) var(--space-4) var(--space-3);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: var(--group);
+  background: var(--glass-thick);
   color: var(--label-2);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -1860,6 +2029,8 @@ button.done-option:disabled {
 }
 
 .phone-app .done-options {
+  background: var(--glass-thick);
+  box-shadow: none;
   margin-top: calc(-1 * var(--space-2));
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
@@ -1906,14 +2077,14 @@ button.done-option:disabled {
 .phone-app .done-box > .error {
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-lg);
-  background: var(--group);
+  background: var(--glass-thick);
 }
 
 .phone-app .done-cancel {
   align-self: stretch;
   min-height: var(--row);
   border-radius: var(--radius-lg);
-  background: var(--group);
+  background: var(--glass-thick);
   color: var(--accent);
   font-size: var(--text-lg);
   font-weight: 600;
@@ -2418,10 +2589,12 @@ html.in-browser #root {
  */
 .phone .picker-bar {
   position: sticky;
-  bottom: calc(var(--tabbar) + 0.5px + env(safe-area-inset-bottom));
+  /* Right on the tab bar's top, as glass over the list scrolling under it. */
+  bottom: var(--tabbar-top);
   padding-top: var(--space-3);
-  border-top: 0.5px solid var(--separator);
-  background: var(--group);
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 /* Contacts turned off, on iPhone: the three ways on, stacked, the way to Settings on top. */
@@ -2493,9 +2666,12 @@ html.in-browser #root {
   gap: var(--space-2);
   margin-top: var(--space-3);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border-radius: var(--radius-lg);
-  background: var(--group);
-  box-shadow: var(--group-edge), 0 4px 14px rgb(0 0 0 / 12%);
+  border-radius: var(--radius-xl);
+  /* Glass, floating over the list as it scrolls under. */
+  background: var(--glass-thick);
+  box-shadow: var(--glass-rim), var(--float);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   font-size: var(--text-sm);
   animation: undo-in 220ms var(--ease-out);
 }
@@ -2525,7 +2701,7 @@ html.in-browser #root {
 }
 
 .phone .undo-region {
-  bottom: calc(50px + env(safe-area-inset-bottom) + var(--space-2));
+  bottom: calc(var(--tabbar-top) + var(--space-2));
 }
 
 .phone .undo-bar {
@@ -2562,7 +2738,7 @@ html.in-browser #root {
   gap: var(--space-2);
   margin: 0 var(--space-3) var(--space-2);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border-radius: var(--radius-lg);
+  border-radius: var(--pill);
   background: var(--accent-tint);
   font-size: var(--text-sm);
 }
@@ -2570,4 +2746,16 @@ html.in-browser #root {
 .update-text {
   flex: 1;
   min-width: 0;
+}
+
+/*
+ * Reduce Transparency: the glass turns solid. (Where WebKit doesn't report the setting, the glass
+ * is still at least two-thirds opaque, so text on it keeps its contrast.)
+ */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: var(--window);
+    --glass-thick: var(--window);
+    --glass-blur: none;
+  }
 }

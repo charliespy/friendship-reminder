@@ -253,6 +253,9 @@ export function SettingsPane({
         </div>
       </header>
 
+      {/* On iPhone, the account comes first, as in iOS Settings; on the Mac it closes General. */}
+      {phone && <AccountSection phone />}
+
       <DaySetting view={view} />
 
       <div className="setting-group">
@@ -324,7 +327,7 @@ export function SettingsPane({
       {/* The Mac's own updates (the iPhone's come from TestFlight). */}
       {!phone && <UpdateSection view={view} />}
 
-      <AccountSection phone={phone} />
+      {!phone && <AccountSection />}
     </section>
   );
 }
