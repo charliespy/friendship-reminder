@@ -52,6 +52,8 @@ function PersonForm({
   onDelete?: () => Promise<unknown>;
 }) {
   const [opened] = useState(initial);
+  // Edit's header shows the person as they were when the row opened, like the fields do.
+  const [shown] = useState(who);
   const [draft, setDraft] = useState(initial);
   const { run, busy, error, setError } = useAction();
   // Under the field the error is about, when the core says.
@@ -89,21 +91,22 @@ function PersonForm({
       ref={formRef}
       className={heading ? "form-inline" : "card form-card"}
       onSubmit={submit}
-      aria-label={heading ? undefined : submitLabel}
-      aria-labelledby={heading ? headingId : undefined}
+      aria-label={shown ? heading : heading ? undefined : submitLabel}
+      aria-labelledby={heading && !shown ? headingId : undefined}
       noValidate
     >
       {heading &&
-        (who ? (
-          // The row opens up: its top is the row it replaces (disc, name, how often and when). The
-          // heading still reads "Edit Theo Marsh" to a screen reader.
+        (shown ? (
+          // The row opens up: its top is the row it replaces (disc, name and tag, how often and
+          // when). The form itself is named "Edit Theo Marsh".
           <div className="form-who">
-            <Avatar name={who.name} />
+            <Avatar name={shown.name} />
             <div className="person-text">
-              <h3 className="form-heading" id={headingId} aria-label={heading}>
-                {who.name}
+              <h3 className="person-name form-heading">
+                <span className="person-name-text">{shown.name}</span>
+                <PersonTag person={shown} />
               </h3>
-              <WhenLine person={who} today={today} before={frequencyLabel(who.frequencyDays)} />
+              <WhenLine person={shown} today={today} before={frequencyLabel(shown.frequencyDays)} />
             </div>
           </div>
         ) : (
@@ -210,14 +213,19 @@ function PersonForm({
   );
 }
 
+/** Missed or Due, beside a due person's name. */
+function PersonTag({ person }: { person: Person }) {
+  if (!person.due) return null;
+  return person.overdue ? <span className="tag tag-missed">Missed</span> : <span className="tag tag-due">Due</span>;
+}
+
 /** What a row says about the person: the frequency, then when to reach out (only "Missed…" in orange). */
 function PersonText({ person, today }: { person: Person; today: string }) {
   return (
     <div className="person-text">
       <div className="person-name">
         <span className="person-name-text">{person.name}</span>
-        {person.due &&
-          (person.overdue ? <span className="tag tag-missed">Missed</span> : <span className="tag tag-due">Due</span>)}
+        <PersonTag person={person} />
       </div>
       <WhenLine person={person} today={today} before={frequencyLabel(person.frequencyDays)} />
     </div>
