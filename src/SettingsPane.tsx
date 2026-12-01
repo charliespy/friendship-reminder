@@ -249,9 +249,16 @@ export function SettingsPane({
       <header className="pane-header">
         <div>
           <h2 id="settings-title">{phone ? "Settings" : "General"}</h2>
-          <p>Which days count for meeting up, and how Friendship Reminder reminds you.</p>
+          <p>
+            {phone
+              ? "Your account, which days count for meeting up, and how Friendship Reminder reminds you."
+              : "Which days count for meeting up, and how Friendship Reminder reminds you."}
+          </p>
         </div>
       </header>
+
+      {/* On iPhone, the account comes first, as in iOS Settings; on the Mac it closes General. */}
+      {phone && <AccountSection phone />}
 
       <DaySetting view={view} />
 
@@ -324,7 +331,7 @@ export function SettingsPane({
       {/* The Mac's own updates (the iPhone's come from TestFlight). */}
       {!phone && <UpdateSection view={view} />}
 
-      <AccountSection phone={phone} />
+      {!phone && <AccountSection />}
     </section>
   );
 }

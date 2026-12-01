@@ -1,5 +1,5 @@
 /** Preferences › People: add, edit, mark done and delete the people Friendship Reminder reminds you about. */
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, type IsoDate, type Person, type View } from "./api";
 import { Avatar } from "./components/Avatar";
 import { GoneNotice } from "./components/GoneNotice";
@@ -28,7 +28,7 @@ const SEARCH_FROM = 13;
 function PersonForm({
   initial,
   today,
-  heading,
+  who,
   submitLabel,
   onSubmit,
   onCancel,
@@ -37,8 +37,11 @@ function PersonForm({
 }: {
   initial: Draft;
   today: string;
-  /** Shown over the fields, and names the form ("Edit Theo Marsh"); the submit label otherwise. */
-  heading?: string;
+  /**
+   * Edit only: the person. The form opens in place of their row, shows them at its top as the row
+   * did, and is named "Edit Theo Marsh"; Add's form is named by its submit label.
+   */
+  who?: Person;
   submitLabel: string;
   /** `opened` is the draft as the form first showed it. */
   onSubmit: (d: Draft, opened: Draft) => Promise<unknown>;
@@ -49,20 +52,21 @@ function PersonForm({
   onDelete?: () => Promise<unknown>;
 }) {
   const [opened] = useState(initial);
+  // Edit's header shows the person, on the day, as they were when the row opened (as the fields do).
+  // Set only for Edit.
+  const [shown] = useState(() => who && { person: who, today });
   const [draft, setDraft] = useState(initial);
   const { run, busy, error, setError } = useAction();
   // Under the field the error is about, when the core says.
   const errors = useFieldErrors(FORM_FIELDS, error);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const id = useId();
-  const headingId = `${id}-heading`;
   // A save can finish after the form was closed another way (e.g. Edit on someone else); then
   // there's nothing left to close, and no focus to send back.
   const mounted = useRef(true);
   const formRef = useRef<HTMLFormElement>(null);
   // Opened in place of a row further down: bring all of it into view.
   useEffect(() => {
-    if (heading) formRef.current?.scrollIntoView?.({ block: "nearest" });
+    if (shown) formRef.current?.scrollIntoView?.({ block: "nearest" });
     // Only when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -84,16 +88,19 @@ function PersonForm({
   return (
     <form
       ref={formRef}
-      className={heading ? "form-inline" : "card form-card"}
+      className={shown ? "form-inline" : "card form-card"}
       onSubmit={submit}
-      aria-label={heading ? undefined : submitLabel}
-      aria-labelledby={heading ? headingId : undefined}
+      // As the row was when opened, like the header and the fields.
+      aria-label={shown ? `Edit ${shown.person.name}` : submitLabel}
       noValidate
     >
-      {heading && (
-        <h3 className="form-heading" id={headingId}>
-          {heading}
-        </h3>
+      {shown && (
+        // The row opens up: its top is the row it replaces (disc, name and tag, how often and when),
+        // with the name as the heading.
+        <div className="form-who">
+          <Avatar name={shown.person.name} />
+          <PersonText person={shown.person} today={shown.today} heading />
+        </div>
       )}
       {onImport && (
         <div className="import-row">
@@ -194,14 +201,24 @@ function PersonForm({
   );
 }
 
+/** Missed or Due, beside a due person's name. */
+function PersonTag({ person }: { person: Person }) {
+  if (!person.due) return null;
+  return person.overdue ? <span className="tag tag-missed">Missed</span> : <span className="tag tag-due">Due</span>;
+}
+
 /** What a row says about the person: the frequency, then when to reach out (only "Missed…" in orange). */
-function PersonText({ person, today }: { person: Person; today: string }) {
+function PersonText({ person, today, heading = false }: { person: Person; today: string; heading?: boolean }) {
   return (
     <div className="person-text">
       <div className="person-name">
-        <span className="person-name-text">{person.name}</span>
-        {person.due &&
-          (person.overdue ? <span className="tag tag-missed">Missed</span> : <span className="tag tag-due">Due</span>)}
+        {/* As the heading of an opened row, the name alone: the tag stays outside it. */}
+        {heading ? (
+          <h3 className="form-heading person-name-text">{person.name}</h3>
+        ) : (
+          <span className="person-name-text">{person.name}</span>
+        )}
+        <PersonTag person={person} />
       </div>
       <WhenLine person={person} today={today} before={frequencyLabel(person.frequencyDays)} />
     </div>
@@ -533,7 +550,7 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
       key={p.id}
       initial={{ name: p.name, frequencyDays: p.frequencyDays, lastConnected: p.lastConnected }}
       today={view.today}
-      heading={`Edit ${p.name}`}
+      who={p}
       submitLabel="Save changes"
       onSubmit={(d, opened) =>
         api.updatePerson({
@@ -567,7 +584,11 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
             </button>
             {!selecting && (
               <button ref={addButton} id="add-person" className="btn btn-primary" onClick={() => startAdding(false)}>
-                Add person
+                {/* On iPhone, a round + button of glass, as in iOS 26's toolbars; on the Mac, the words. */}
+                <svg className="btn-icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M10 4v12M4 10h12" />
+                </svg>
+                <span className="btn-label">Add person</span>
               </button>
             )}
           </div>

@@ -24,6 +24,9 @@ colors:
   danger-fill: "#e0352b"
   monogram-top: "#8e8e93"
   monogram-bottom: "#6f6f74"
+  glass: "rgb(255 255 255 / 72%)"
+  glass-thick: "rgb(252 252 254 / 82%)"
+  open-row: "rgb(0 0 0 / 2.5%)"
 typography:
   headline:
     fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, sans-serif"
@@ -70,9 +73,9 @@ typography:
     lineHeight: 1.38
     letterSpacing: "0.01em"
 rounded:
-  sm: "6px"
   md: "8px"
-  lg: "10px"
+  xl: "14px"
+  sheet: "18px"
   pill: "999px"
 spacing:
   "1": "4px"
@@ -86,14 +89,14 @@ components:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
     typography: "{typography.button}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.pill}"
     padding: "0 12px"
     height: "26px"
   button-push:
     backgroundColor: "{colors.control}"
     textColor: "{colors.label}"
     typography: "{typography.button}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.pill}"
     padding: "0 12px"
     height: "26px"
   button-push-active:
@@ -101,7 +104,7 @@ components:
   button-done:
     backgroundColor: "{colors.control}"
     textColor: "{colors.label}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.pill}"
     padding: "0 8px"
     height: "22px"
   button-done-active:
@@ -110,7 +113,7 @@ components:
     backgroundColor: "transparent"
     textColor: "{colors.label-2}"
     typography: "{typography.button}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.pill}"
     padding: "0 12px"
     height: "26px"
   button-quiet-hover:
@@ -122,7 +125,7 @@ components:
     backgroundColor: "{colors.danger-fill}"
     textColor: "#ffffff"
     typography: "{typography.button}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.pill}"
     padding: "0 12px"
     height: "26px"
   button-sm:
@@ -130,11 +133,11 @@ components:
     height: "22px"
   group:
     backgroundColor: "{colors.group}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.xl}"
   input:
     backgroundColor: "{colors.group}"
     textColor: "{colors.label}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.md}"
     padding: "0 8px"
     height: "26px"
   tag-count:
@@ -162,7 +165,7 @@ components:
     backgroundColor: "transparent"
     textColor: "{colors.label}"
     typography: "{typography.body}"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.md}"
     padding: "0 8px"
     height: "28px"
   sidebar-row-selected:
@@ -177,8 +180,8 @@ components:
     rounded: "{rounded.pill}"
     size: "28px"
   selection-bar:
-    backgroundColor: "{colors.accent-tint}"
-    rounded: "{rounded.lg}"
+    backgroundColor: "{colors.glass-thick}"
+    rounded: "{rounded.xl}"
     padding: "8px 12px"
   banner:
     backgroundColor: "{colors.orange-tint}"
@@ -189,7 +192,7 @@ components:
   caught-up:
     backgroundColor: "{colors.group}"
     textColor: "{colors.label-2}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.xl}"
     padding: "12px"
 ---
 
@@ -199,14 +202,16 @@ components:
 
 **Creative North Star: "Came With The Mac"**
 
-Friendship Reminder looks like an app Apple shipped. It borrows System Settings: window grey, white inset groups, the system's label greys, and standard push buttons. Nothing is branded. A user should not be able to tell where macOS ends and Friendship Reminder begins.
+Friendship Reminder looks like an app Apple shipped, in Apple's current look: Liquid Glass, from macOS 26 and iOS 26. It borrows System Settings: the plain window grey, solid rounded groups, the system's label greys, and capsule buttons. What floats over the content is glass: the iPhone's tab bar, sheets, and the Undo and selection bars; the Mac's Settings sidebar is an inset pane in the sidebar grey with glass's rim. Nothing is branded. A user should not be able to tell where macOS ends and Friendship Reminder begins.
 
 There is one colour: the Mac's own accent, the one the user picked in System Settings > Appearance. It is blue unless they chose another. It marks the main action and what is selected. Orange marks a missed day. Red is kept for deleting and errors. Everything else is grey.
 
 The app is small and dense, at Mac control sizes. Type is the system face, 11 to 20px, with tabular figures. One 48px row and one 28px disc are shared by the dropdown and Settings. Light and dark mode follow the Mac, with the same roles in both.
 
 **Key Characteristics:**
-- Window grey, white groups with a hairline edge, label greys; dark mode keeps the same roles.
+- Plain window grey, solid rounded groups lifted just off it, label greys; dark mode keeps the same roles.
+- Glass (translucent, blurred, a bright rim, a soft drop) only for what floats: tab bar, sheets, bars.
+- Capsule buttons and pop-ups.
 - The Mac's accent is the only colour; orange for missed, red for delete and errors.
 - Push buttons darken when pressed, like the Mac's.
 - Contacts-style grey monogram discs, the same for everyone.
@@ -281,26 +286,31 @@ Every list row is at least 48px tall, padded 8px 12px, with a 12px gap and a 28p
 
 ## Elevation & Depth
 
-Flat, like System Settings. Groups are not lifted. They are edged by a 0.5px hairline ring. Push buttons carry the Mac's small edge and drop. Nothing glows or floats.
+Two layers, as in Liquid Glass. The content (groups, rows, fields) sits on the window, lifted just off it by a hairline and a 1-3px shadow. Over it floats the glass: the iPhone's tab bar, the Mac's Done sheet, and the Undo and selection bars. The Mac's Settings sidebar is an inset pane with 14px corners in the Sidebar Grey, a step darker than the groups, edged with glass's rim; nothing moves behind it, so it isn't see-through. Glass is a near-white (light) or dark grey (dark) at 66-82% over a 22px blur with 180% saturation, a bright 0.5px rim on top, a fine line round it, and a soft drop (`--float`). Glass is never used on the content itself (groups, rows, fields); besides what floats, only the toolbar's capsules (iPhone People's Select and +) are glass, as in iOS 26. With Reduce Transparency, glass turns solid; where WebKit doesn't report that setting, glass is still at least two-thirds opaque, so text on it keeps its contrast. Without backdrop blur, it is the thicker glass. Blur is only where content moves behind: the iPhone's tab bar and status strip, the Undo and selection bars, the contact picker's bar, and the Mac's Done sheet; the iPhone's Done sheet is solid, over the dimmed list. The status bar's strip is tinted the window's own colour, so it only shows once content scrolls under it.
+
+The window behind is the plain window grey: the accent stays for the main action and what is selected.
 
 ### Shadow Vocabulary
-- **Group Edge** (`box-shadow: 0 0 0 0.5px rgb(0 0 0 / 7%)`; dark `rgb(255 255 255 / 6%)`): the hairline around every inset group.
+- **Lift** (`0 0 0 0.5px rgb(0 0 0 / 6%), 0 1px 3px rgb(0 0 0 / 5%)`; dark white 7% and black 30%): every group on the Mac. The iPhone's groups have none, as iOS's don't.
+- **Glass Rim + Float** (`--glass-rim`, `--float`): everything made of glass.
 - **Raise** (`box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 0.5px 1px rgb(0 0 0 / 14%)`; dark `0 0 0 0.5px rgb(255 255 255 / 8%), 0 0.5px 1px rgb(0 0 0 / 40%)`): push buttons only.
 - **Focus** (`outline: 3px solid` focus, offset 1px; inputs use a 1px accent ring inside plus a 3px focus ring outside): every focusable control.
 
 ### Named Rules
 **The Darken On Press Rule.** Pressed buttons darken, as the Mac's do. Grey buttons switch to Control Down. Accent and red buttons use `filter: brightness(0.86)`. They do not sink, move, scale or glow.
 
+**The Glass Floats Rule.** Glass is only for what floats over the content. Groups, rows and fields stay solid, so text on them keeps full contrast.
+
 ## Shapes
 
-Gently rounded Mac corners: 6px for buttons, inputs and sidebar rows; 8px for the banner; 10px for groups and the selection bar. Discs and tags are fully round (999px). Lines are 0.5px hairlines. Groups have no borders; their edge is the hairline ring.
+Liquid Glass's rounder shapes. Buttons, pop-ups and tags are capsules (999px). On the Mac: 8px for fields and sidebar rows, 14px for groups, the sidebar, the selection and Undo bars and the update line (which may wrap), 18px for Done's sheet. On iPhone: 12px for fields, 26px for groups and sheets, and the tab bar a capsule. Discs are round. Lines are 0.5px hairlines. Groups have no borders.
 
 ## Components
 
 ### Buttons
 Standard macOS push buttons.
-- **Shape:** 6px corners, 26px tall, 12px sides; small buttons are 22px tall, 8px sides, 12px text.
-- **Primary:** accent fill, white text, with Raise. Pressed: brightness 0.86.
+- **Shape:** capsules, 26px tall, 12px sides; small buttons are 22px tall, 8px sides, 12px text.
+- **Primary:** accent fill, white text, with Raise and a faint white rim on top. Pressed: brightness 0.86.
 - **Push (outline):** Control White, Label text, with Raise. Pressed: Control Down.
 - **Done:** a plain small push button. No colour of its own; it is the list's only action.
 - **Quiet:** no fill, Label 2 text. Hover: Hover fill and Label text. Pressed: Control Down. Used in the footer (Label, 400) and for cancel and edit.
@@ -322,9 +332,9 @@ After a Done or removing blocked dates, a status line under the list for 8 secon
 - **Due:** the same pill in Accent Tint with Label text, for someone due who hasn't missed a day.
 
 ### Cards / Containers
-- **Corner Style:** 10px.
+- **Corner Style:** 14px on the Mac, 26px on iPhone.
 - **Background:** Group White on the window grey.
-- **Shadow Strategy:** Group Edge only (see Elevation & Depth).
+- **Shadow Strategy:** Lift on the Mac, none on iPhone (see Elevation & Depth).
 - **Border:** none; rows inside are split by 0.5px separators.
 - **Internal Padding:** rows 8px 12px; form cards 16px; choices 12px 16px.
 
@@ -336,10 +346,10 @@ After a Done or removing blocked dates, a status line under the list for 8 secon
 - **Pop-up (How often):** a Mac pop-up button: Control fill with Raise, and a grey double chevron on the right.
 
 ### Navigation
-The Settings source list (People, Blocked dates, General): Sidebar Grey, a strong hairline on its right edge. Rows are 28px, 13px Label, with no hover fill (like System Settings). Selected: accent fill, white text, 500; while another window is in front, a grey fill and Label text, as System Settings does.
+The Settings source list (People, Blocked dates, General): a pane inset 8px inside the window, 168px wide with 14px corners, as in System Settings on macOS 26, in the Sidebar Grey with glass's rim. Rows are 30px with 8px corners, 13px Label, with no hover fill (like System Settings). Selected: accent fill, white text, 500; while another window is in front, a grey fill and Label text, as System Settings does.
 
 ### Person Row
-A 48px row: grey disc, name in Body Strong with an ellipsis, a 12px meta line in Label 2 (its missed day orange), and a Done button. In People the meta line is the frequency, then when ("Monthly · missed Sat, Nov 14 · next Sat, Nov 21", "Quarterly · in 6 weeks · Mon, Dec 28"), on one line that ends in "…" when too long. Edit opens the person's form in place of their row, under "Edit Theo Marsh", with a Delete… that asks first.
+A 48px row: grey disc, name in Body Strong with an ellipsis, a 12px meta line in Label 2 (its missed day orange), and a Done button. In People the meta line is the frequency, then when ("Monthly · missed Sat, Nov 14 · next Sat, Nov 21", "Quarterly · in 6 weeks · Mon, Dec 28"), on one line that ends in "…" when too long. Edit opens the person's row up where it is: its top stays the row (disc, name, and the frequency and when line; the name is its heading, and the form is named "Edit Theo Marsh" for a screen reader), the fields under it, on a faint shade (Open Row), never a colour. Delete… asks first.
 
 ### Avatar
 A Contacts-style monogram: a 28px round disc in the Monogram gradient, the person's initial in white, 13px 500. The same grey for everyone.
@@ -358,16 +368,20 @@ People's Select (in the header, beside Add person) turns on select mode: checkbo
 - **First-run guide:** one page at a time, centred in the window (on iPhone, from the top, with full-width buttons at the bottom as in iOS's setup pages). Two 6px dots on top mark the welcome and Contacts pages, the current one in Label; "You're set", shown only after people were added, has none. The welcome's "how it works" and the Contacts page's promises are rows of a line symbol in a 36px accent-tint rounded square, a 600 line and a Label 2 line under it. The line about the next system question sits just above the buttons, in Label 2.
 
 ### iPhone
-The same tokens and components, at iOS sizes (`:root.phone-app` in `src/styles.css`), so it looks like it came with the iPhone:
-- **Colours:** iOS's grouped background (`#f2f2f7`, black in dark mode) with white groups (`#1c1c1e` dark), no group edge, and buttons as flat grey fills (`rgb(118 118 128 / 12%)`) instead of raised push buttons. iOS has no user accent, so the accent is the system blue.
+The same tokens and components, at iOS 26's sizes and shapes (`:root.phone-app` in `src/styles.css`), so it looks like it came with the iPhone:
+- **Colours:** iOS's grouped background (`#f2f2f7`, black in dark mode), white groups (`#1c1c1e` dark) with 26px corners and no edge, and buttons as flat grey capsules (`rgb(118 118 128 / 12%)`) instead of raised push buttons. iOS has no user accent, so the accent is the system blue.
+- **Fields:** filled grey (Control), 12px corners, no outline; focused, a 1.5px accent edge.
+- **Header buttons:** as in iOS, a 44px row above every tab's large title holds the screen's buttons, empty where there are none: People's Select and Add person (a round +; its name stays "Add person"), capsules of glass at the right. Titles line up across tabs and never move or run under the buttons.
+- **Edit:** the opened row's top is the row as it was when opened (name and its Missed or Due tag, then the frequency and when line, wrapping, no disc); the form is named "Edit Theo Marsh", then the fields, Delete… (red) alone on its own line, then Cancel and Save changes side by side as in Add person, in the order a screen reader meets them. Opened low in the list, it scrolls up clear of the tab bar.
+- **Settings:** Account comes first, as in iOS Settings; on the Mac it closes General.
 - **Type:** 17px body, 15px secondary, 13px section labels, a 34px bold large title per tab, all in rem of iOS's body size (`font: -apple-system-body` on the root in the app), so text follows the user's Dynamic Type size; the tab bar's 10px labels stay fixed, as iOS's do.
 - **Rows:** 56px with a 36px disc, inset hairlines that start at the text. People and Blocked rows leave the disc out to give names room; in select mode their hairlines start after the selection circle.
 - **Touch:** 44px buttons and fields, 32px pill buttons in rows (their tap area reaches 44px). Nothing typed into is under 16px, or iOS zooms in. Fields show the accent edge when focused, with no Mac glow.
-- **iOS controls:** on/off settings are switches (white knob, accent track when on); a pick-one list shows an accent tick on the right of the chosen row; selecting people (after Select) uses round circles that fill with the accent, and the selection bar sits just above the tab bar. The People header's Add is plain accent text at the top right, as in iOS.
+- **iOS controls:** on/off settings are switches (white knob, accent track when on); a pick-one list shows an accent tick on the right of the chosen row; selecting people (after Select) uses round circles that fill with the accent, and the selection bar sits just above the tab bar. People's Select and Add (a round +) are capsules of glass in the row above the large title.
 - **People rows:** the name with Done and Edit beside it, and the detail line underneath at full width.
 - **Done's question:** an iOS action sheet at the bottom: the question in small grey type on top of one rounded group of answers in accent text, and a separate bold Cancel under it.
 - **Day buttons:** 38px circles spread across the row under Custom days' text.
-- **Tab bar:** four tabs at the bottom (Today, People, Blocked, Settings), 26px line symbols, the selected one in the accent, over a translucent blurred bar. Today carries an accent badge with the number due. Blocked is a calendar with a "no" badge at its corner, unlike Today's calendar with a tick.
+- **Tab bar:** a capsule of glass floating over the page, inset 16px from the sides and 12px (or the home indicator's room) from the bottom, 62px tall. Four tabs (Today, People, Blocked, Settings), 24px line symbols and 10px 500 labels in Label; the selected one in the accent, in a faint grey capsule lens (`--lens`, grey at 7%; white at 9% in dark mode). Today carries an accent badge with the number due. Blocked is a calendar with a "no" badge at its corner, unlike Today's calendar with a tick.
 - **Contact picker:** the list scrolls with the page while Cancel (or Skip) and Add stay at the bottom of the screen, over the tab bar.
 
 ## Do's and Don'ts
@@ -377,7 +391,7 @@ The same tokens and components, at iOS sizes (`:root.phone-app` in `src/styles.c
 - **Do** use the accent token for every primary action and selected state, so the user's Mac accent shows.
 - **Do** keep every list row at 48px with a 28px disc, in both Mac windows (56px and 36px on iPhone).
 - **Do** show pressed buttons by darkening them: Control Down for grey buttons, brightness 0.86 for accent and red.
-- **Do** edge groups with the 0.5px Group Edge, and split rows with 0.5px hairlines.
+- **Do** lift groups with Lift on the Mac, split rows with 0.5px hairlines, and keep glass for what floats.
 - **Do** keep the 3px focus ring visible on every control, and keep state changes instant.
 
 ### Don't:
@@ -387,4 +401,5 @@ The same tokens and components, at iOS sizes (`:root.phone-app` in `src/styles.c
 - **Don't** use red for anything but deleting and error messages.
 - **Don't** give Done, avatars or the caught-up note a colour of their own.
 - **Don't** make buttons sink, move or glow when pressed.
+- **Don't** put glass on content (groups, rows, fields), or use it as decoration.
 - **Don't** load web fonts; the system face is the only face.

@@ -492,14 +492,22 @@ describe("PeoplePane", () => {
     expect(document.activeElement).toBe(theo);
   });
 
-  it("edits a person in place of their row, under a heading that names them", async () => {
+  it("edits a person in place of their row, under their name", async () => {
     render(<PeoplePane view={view([MAYA, THEO, LENA])} />);
     await click(button("Edit Theo Marsh"));
     const rows = screen.getAllByTestId("person-row");
     expect(rows).toHaveLength(3);
     // Theo's row, the second, holds the form.
     expect(within(rows[1]!).getByRole("form", { name: "Edit Theo Marsh" })).toBeTruthy();
-    expect(within(rows[1]!).getByRole("heading", { name: "Edit Theo Marsh" })).toBeTruthy();
+    expect(within(rows[1]!).getByRole("heading", { name: "Theo Marsh" })).toBeTruthy();
+  });
+
+  it("keeps a due person's tag beside their name in the opened row, out of the heading", async () => {
+    render(<PeoplePane view={view([MAYA, THEO])} />);
+    await click(button("Edit Maya Chen"));
+    const form = screen.getByRole("form", { name: "Edit Maya Chen" });
+    expect(within(form).getByRole("heading", { name: "Maya Chen" })).toBeTruthy();
+    expect(within(form).getByText("Due")).toBeTruthy();
   });
 
   it("deletes the person being edited from the form, after asking", async () => {
