@@ -272,7 +272,10 @@ h3 {
   cursor: default;
 }
 
-.btn:disabled {
+/* A busy button that keeps focus (aria-disabled, as Updates' button in General) looks the same as one
+   that's turned off, and doesn't press either. */
+.btn:disabled,
+.btn[aria-disabled="true"] {
   opacity: 0.4;
 }
 
@@ -282,7 +285,7 @@ h3 {
   box-shadow: var(--button-rim), var(--raise);
 }
 
-.btn-primary:active:not(:disabled) {
+.btn-primary:active:not(:disabled, [aria-disabled="true"]) {
   filter: brightness(0.86);
 }
 
@@ -292,7 +295,7 @@ h3 {
   box-shadow: var(--raise);
 }
 
-.btn-outline:active:not(:disabled) {
+.btn-outline:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--control-down);
 }
 

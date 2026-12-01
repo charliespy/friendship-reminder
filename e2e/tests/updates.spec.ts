@@ -39,3 +39,21 @@ test("a new version shows in the menu bar list and in General, ready to install"
   await expect(page.getByTestId("update-status")).toContainText("Version 9.0.0 is ready to install.");
   await expect(page.getByRole("button", { name: "Install and Restart" })).toBeVisible();
 });
+
+test("General's Install and Restart looks unavailable while installing, and keeps focus", async ({
+  page,
+  request,
+}) => {
+  await seed(request);
+  await setUpdate(request, "9.0.0");
+  await openPreferences(page, "General");
+  const button = page.getByRole("button", { name: "Install and Restart" });
+  await expect(button).toHaveCSS("opacity", "1");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("update-status")).toContainText("Installing version 9.0.0…");
+  // Busy, it says so (aria-disabled) rather than turning off, so it keeps focus; it looks it, as a disabled one does.
+  await expect(button).toHaveAttribute("aria-disabled", "true");
+  await expect(button).toBeFocused();
+  await expect(button).toHaveCSS("opacity", "0.4");
+});
