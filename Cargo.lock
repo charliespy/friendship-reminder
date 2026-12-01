@@ -1173,7 +1173,7 @@ dependencies = [
 
 [[package]]
 name = "friends"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "block2",
  "chrono",
