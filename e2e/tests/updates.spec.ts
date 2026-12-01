@@ -69,14 +69,10 @@ test("pressed from the keyboard, the busy button keeps focus and a clear focus r
   await expect(page.getByTestId("update-status")).toContainText("Installing version 9.0.0…");
   await expect(button).toHaveAttribute("aria-disabled", "true");
   await expect(button).toBeFocused();
+  // Pressed with a key, it shows its focus ring (WebKit's Tab skips buttons, so it's focused directly).
   expect(await button.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
-  // The ring isn't faded with the button: only the fill and the text are.
+  // The ring isn't faded with the button: only its fill is.
   await expect(button).toHaveCSS("opacity", "1");
   await expect(button).toHaveCSS("outline-style", "solid");
-  const look = await button.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return { background: style.backgroundColor, text: style.color };
-  });
-  expect(alpha(look.background)).toBeLessThan(1);
-  expect(alpha(look.text)).toBeLessThan(1);
+  expect(alpha(await button.evaluate((el) => getComputedStyle(el).backgroundColor))).toBeLessThan(1);
 });

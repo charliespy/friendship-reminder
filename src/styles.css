@@ -273,24 +273,23 @@ h3 {
 }
 
 /* A busy button that keeps focus (aria-disabled, as Updates' button in General) looks the same as one
-   that's turned off; a primary or outline one doesn't press either. */
+   that's turned off, and doesn't light up or press either. */
 .btn:disabled,
 .btn[aria-disabled="true"] {
   opacity: 0.4;
 }
 
 /* Opacity would fade its focus ring too, so a busy primary or outline button with keyboard focus
-   fades only its fill and text, and its ring stays as clear as any other. */
+   fades only its fill (and an outline one its text), and its ring stays as clear as any other. A
+   primary one keeps its white text: on the faded fill it looks as it does at 40% opacity. */
 @supports (color: color-mix(in srgb, red 50%, blue)) {
   .btn-primary[aria-disabled="true"]:focus-visible,
   .btn-outline[aria-disabled="true"]:focus-visible {
     opacity: 1;
-    box-shadow: none;
   }
 
   .btn-primary[aria-disabled="true"]:focus-visible {
     background: color-mix(in srgb, var(--accent) 40%, transparent);
-    color: color-mix(in srgb, var(--on-accent) 40%, transparent);
   }
 
   .btn-outline[aria-disabled="true"]:focus-visible {
@@ -324,12 +323,12 @@ h3 {
   color: var(--label-2);
 }
 
-.btn-quiet:hover:not(:disabled) {
+.btn-quiet:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--hover);
   color: var(--label);
 }
 
-.btn-quiet:active:not(:disabled) {
+.btn-quiet:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--control-down);
 }
 
@@ -339,7 +338,7 @@ h3 {
   box-shadow: var(--button-rim), var(--raise);
 }
 
-.btn-danger:active:not(:disabled) {
+.btn-danger:active:not(:disabled, [aria-disabled="true"]) {
   filter: brightness(0.86);
 }
 
@@ -356,7 +355,7 @@ h3 {
   box-shadow: var(--raise);
 }
 
-.btn-done:active:not(:disabled) {
+.btn-done:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--control-down);
 }
 
@@ -852,13 +851,13 @@ select.input:active:not(:disabled) {
   color: var(--danger);
 }
 
-.btn-quiet.btn-destructive:hover:not(:disabled) {
+.btn-quiet.btn-destructive:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--danger);
 }
 
 /* On iPhone it sits on its own line; iOS's quiet buttons are the accent, but Delete… stays red. */
 .phone .btn-quiet.btn-destructive,
-.phone .btn-quiet.btn-destructive:hover:not(:disabled) {
+.phone .btn-quiet.btn-destructive:hover:not(:disabled, [aria-disabled="true"]) {
   margin-right: 0;
   margin-left: 0;
   color: var(--danger);
@@ -1135,7 +1134,7 @@ select.input:active:not(:disabled) {
   box-shadow: var(--raise);
 }
 
-.btn-apple:active:not(:disabled) {
+.btn-apple:active:not(:disabled, [aria-disabled="true"]) {
   background: #1c1c1e;
 }
 
@@ -1150,7 +1149,7 @@ select.input:active:not(:disabled) {
     color: #000000;
   }
 
-  .btn-apple:active:not(:disabled) {
+  .btn-apple:active:not(:disabled, [aria-disabled="true"]) {
     background: #e5e5ea;
   }
 }
@@ -1494,12 +1493,12 @@ button.done-option:disabled {
 }
 
 /* No hover on a touch screen: iOS would leave it stuck on the button after a tap. */
-.phone .btn-quiet:hover:not(:disabled) {
+.phone .btn-quiet:hover:not(:disabled, [aria-disabled="true"]) {
   background: transparent;
   color: var(--accent);
 }
 
-.phone .btn-quiet:active:not(:disabled) {
+.phone .btn-quiet:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--control);
 }
 
@@ -1652,19 +1651,19 @@ button.done-option:disabled {
 }
 
 /* iOS leaves a tapped button hovered: it keeps its glass (and Select's Done its accent). */
-.phone .pane-header-actions .btn:hover:not(:disabled) {
+.phone .pane-header-actions .btn:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--glass-thick);
   color: var(--label);
 }
 
-.phone .pane-header-actions .btn:active:not(:disabled) {
+.phone .pane-header-actions .btn:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--glass-thick);
   filter: brightness(var(--pressed));
 }
 
 .phone .pane-header-actions .btn.select-toggle.is-on,
-.phone .pane-header-actions .btn.select-toggle.is-on:hover:not(:disabled),
-.phone .pane-header-actions .btn.select-toggle.is-on:active:not(:disabled) {
+.phone .pane-header-actions .btn.select-toggle.is-on:hover:not(:disabled, [aria-disabled="true"]),
+.phone .pane-header-actions .btn.select-toggle.is-on:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--accent);
   box-shadow: none;
   color: var(--on-accent);
@@ -2711,7 +2710,7 @@ html.in-browser #root {
 }
 
 .btn-quiet.undo-button,
-.btn-quiet.undo-button:hover:not(:disabled) {
+.btn-quiet.undo-button:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--accent);
   font-weight: 600;
 }
