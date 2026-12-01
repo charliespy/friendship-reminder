@@ -40,8 +40,8 @@ function PersonForm({
   today: string;
   /** Shown over the fields, and names the form ("Edit Theo Marsh"); the submit label otherwise. */
   heading?: string;
-  /** Edit only: the person's name, shown with their disc at the top of the opened row. */
-  who?: string;
+  /** Edit only: the person, shown at the top of the opened row as their row showed them. */
+  who?: Person;
   submitLabel: string;
   /** `opened` is the draft as the form first showed it. */
   onSubmit: (d: Draft, opened: Draft) => Promise<unknown>;
@@ -95,13 +95,16 @@ function PersonForm({
     >
       {heading &&
         (who ? (
-          // The row opens up: their disc and name on top, as in the row it replaces. The heading still
-          // reads "Edit Theo Marsh" to a screen reader.
+          // The row opens up: its top is the row it replaces (disc, name, how often and when). The
+          // heading still reads "Edit Theo Marsh" to a screen reader.
           <div className="form-who">
-            <Avatar name={who} />
-            <h3 className="form-heading" id={headingId} aria-label={heading}>
-              {who}
-            </h3>
+            <Avatar name={who.name} />
+            <div className="person-text">
+              <h3 className="form-heading" id={headingId} aria-label={heading}>
+                {who.name}
+              </h3>
+              <WhenLine person={who} today={today} before={frequencyLabel(who.frequencyDays)} />
+            </div>
           </div>
         ) : (
           <h3 className="form-heading" id={headingId}>
@@ -547,7 +550,7 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
       initial={{ name: p.name, frequencyDays: p.frequencyDays, lastConnected: p.lastConnected }}
       today={view.today}
       heading={`Edit ${p.name}`}
-      who={p.name}
+      who={p}
       submitLabel="Save changes"
       onSubmit={(d, opened) =>
         api.updatePerson({

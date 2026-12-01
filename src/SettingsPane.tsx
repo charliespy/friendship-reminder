@@ -249,7 +249,11 @@ export function SettingsPane({
       <header className="pane-header">
         <div>
           <h2 id="settings-title">{phone ? "Settings" : "General"}</h2>
-          <p>Which days count for meeting up, and how Friendship Reminder reminds you.</p>
+          <p>
+            {phone
+              ? "Your account, which days count for meeting up, and how Friendship Reminder reminds you."
+              : "Which days count for meeting up, and how Friendship Reminder reminds you."}
+          </p>
         </div>
       </header>
 

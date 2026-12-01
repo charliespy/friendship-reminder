@@ -46,20 +46,17 @@
   --group-edge: 0 0 0 0.5px rgb(0 0 0 / 7%);
 
   /*
-   * Liquid Glass, as in macOS 26 and iOS 26. Glass is for what floats over the content (bars, the
-   * sidebar, sheets, the Undo line); the content's own groups stay solid. The window under it all
-   * has a faint wash of the accent, so the glass has something to show.
+   * Liquid Glass, as in macOS 26 and iOS 26. Glass is for what floats over the content (bars,
+   * sheets, the Undo line); the content's own groups stay solid, on the plain window.
    */
-  --wash: rgb(0 122 255 / 7%);
-  --ground:
-    radial-gradient(120% 70% at 0% 0%, var(--wash), transparent 65%),
-    radial-gradient(90% 60% at 100% 100%, var(--wash), transparent 70%), var(--window);
   --glass: rgb(255 255 255 / 72%);
   --glass-thick: rgb(252 252 254 / 82%);
   --glass-blur: blur(22px) saturate(180%);
   /* Glass's edge: a bright rim on top, a fine line round it. */
   --glass-rim: inset 0 0.5px 0 rgb(255 255 255 / 95%), inset 0 0 0 0.5px rgb(255 255 255 / 50%),
-    0 0 0 0.5px rgb(0 0 0 / 8%);
+    0 0 0 0.5px rgb(0 0 0 / 12%);
+  /* The lens behind the chosen tab: faint, so the accent label on it stays readable. */
+  --lens: rgb(118 118 128 / 7%);
   /* What floats: a soft drop. Groups sit just off the window (Lift). */
   --float: 0 2px 6px rgb(0 0 0 / 6%), 0 12px 32px rgb(0 0 0 / 12%);
   --lift: 0 0 0 0.5px rgb(0 0 0 / 6%), 0 1px 3px rgb(0 0 0 / 5%);
@@ -139,7 +136,6 @@
     --raise: 0 0 0 0.5px rgb(255 255 255 / 8%), 0 0.5px 1px rgb(0 0 0 / 40%);
     --group-edge: 0 0 0 0.5px rgb(255 255 255 / 6%);
 
-    --wash: rgb(10 132 255 / 9%);
     --glass: rgb(44 44 48 / 66%);
     --glass-thick: rgb(40 40 44 / 78%);
     --glass-rim: inset 0 0.5px 0 rgb(255 255 255 / 16%), inset 0 0 0 0.5px rgb(255 255 255 / 9%),
@@ -147,6 +143,7 @@
     --float: 0 2px 6px rgb(0 0 0 / 30%), 0 12px 32px rgb(0 0 0 / 45%);
     --lift: 0 0 0 0.5px rgb(255 255 255 / 7%), 0 1px 3px rgb(0 0 0 / 30%);
     --open-row: rgb(255 255 255 / 4%);
+    --lens: rgb(255 255 255 / 9%);
 
     color-scheme: dark;
   }
@@ -166,7 +163,6 @@
     --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
     --focus: color-mix(in srgb, var(--accent) 60%, transparent);
     --selection: color-mix(in srgb, var(--accent) 22%, transparent);
-    --wash: color-mix(in srgb, var(--accent) 7%, transparent);
   }
 }
 
@@ -175,7 +171,6 @@
     (color: color-mix(in srgb, red 50%, blue)) {
     :root {
       --focus: color-mix(in srgb, var(--accent) 55%, transparent);
-      --wash: color-mix(in srgb, var(--accent) 9%, transparent);
     }
   }
 }
@@ -492,7 +487,7 @@ select.input:active:not(:disabled) {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  background: var(--ground);
+  background: var(--window);
 }
 
 .dropdown-header {
@@ -613,7 +608,7 @@ select.input:active:not(:disabled) {
   justify-content: space-between;
   margin-top: auto;
   padding: var(--space-1) var(--space-2);
-  border-top: 0.5px solid var(--separator);
+  border-top: 0.5px solid var(--separator-strong);
 }
 
 .dropdown-footer .btn {
@@ -622,14 +617,14 @@ select.input:active:not(:disabled) {
 }
 
 /* Preferences: a source-list sidebar and grouped lists, like System Settings. On macOS 26 the
-   sidebar floats as a pane of glass inside the window. Nothing scrolls behind it, so it needs no
-   blur: glass's fill, rim and drop are enough. */
+   sidebar floats as an inset pane inside the window: the sidebar grey (a step darker than the
+   groups), with glass's rim and a soft drop. Nothing scrolls behind it, so it needs no blur. */
 
 .prefs {
   display: grid;
-  grid-template-columns: 184px 1fr;
+  grid-template-columns: 176px 1fr;
   height: 100%;
-  background: var(--ground);
+  background: var(--window);
 }
 
 .sidebar {
@@ -639,8 +634,8 @@ select.input:active:not(:disabled) {
   margin: var(--space-2) 0 var(--space-2) var(--space-2);
   padding: var(--space-3) var(--space-2);
   border-radius: var(--radius-xl);
-  background: var(--glass-thick);
-  box-shadow: var(--glass-rim), var(--float);
+  background: var(--sidebar);
+  box-shadow: var(--glass-rim), 0 1px 3px rgb(0 0 0 / 6%);
 }
 
 .sidebar .wordmark {
@@ -818,6 +813,12 @@ select.input:active:not(:disabled) {
   margin: 0;
   overflow: hidden;
   font-size: var(--text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.form-who .person-meta {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1390,7 +1391,6 @@ button.done-option:disabled {
     --control: rgb(118 118 128 / 24%);
     --control-down: rgb(118 118 128 / 36%);
     --separator: rgb(255 255 255 / 14%);
-    --wash: rgb(10 132 255 / 14%);
   }
 }
 
@@ -1398,7 +1398,7 @@ button.done-option:disabled {
   display: flex;
   flex-direction: column;
   min-height: 100%;
-  background: var(--ground);
+  background: var(--window);
 }
 
 /* The status bar sits over the page; this strip of glass blurs the content scrolled under it. */
@@ -1650,29 +1650,24 @@ button.done-option:disabled {
   padding: var(--space-4);
 }
 
-/* The opened row on iPhone shows the disc that People's rows leave out. */
-.phone .form-who .avatar {
-  display: inline-grid;
+/*
+ * The opened row on iPhone: like People's rows, no disc. Opened low in the list, it scrolls up
+ * clear of the floating tab bar (and down clear of the status bar).
+ */
+.phone .form-inline {
+  scroll-margin: calc(env(safe-area-inset-top) + var(--space-3)) 0 calc(var(--tabbar-top) + var(--space-3));
 }
 
-.phone .form-who .form-heading {
-  font-size: var(--text-lg);
-}
-
-/* Its buttons: Delete… and Cancel side by side, then Save across the width under them, in the
-   order a screen reader meets them. */
+/* Its buttons: Delete… alone on top, apart from the way out; then Cancel and Save side by side, as
+   in Add person. In the order a screen reader meets them. */
 .phone .form-inline .form-actions:not(.confirm-actions) {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.phone .form-inline .form-actions:not(.confirm-actions) .btn-quiet {
-  flex: 1;
-}
-
-.phone .form-inline .form-actions:not(.confirm-actions) .btn-primary {
+.phone .form-inline .form-actions:not(.confirm-actions) .btn-destructive {
   flex: 1 0 100%;
-  min-height: 50px;
+  margin-bottom: var(--space-2);
 }
 
 .phone .btn-quiet.btn-destructive {
@@ -1936,11 +1931,11 @@ button.done-option:disabled {
   background: none;
   color: var(--label);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .tabbar-item[aria-selected="true"] {
-  background: var(--control);
+  background: var(--lens);
   color: var(--accent);
 }
 
