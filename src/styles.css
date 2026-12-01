@@ -281,8 +281,8 @@ h3 {
 
 /* Opacity would fade its focus ring too, so a busy primary or outline button (the kinds that are
    ever busy) with keyboard focus fades only its fill (and an outline one its text), and its ring
-   stays as clear as any other. A primary one keeps its white text, so its label stays readable on
-   the faded fill (on a light window it looks as it does at 40% opacity). */
+   stays as clear as any other. On a light window a primary one keeps its white text, which looks
+   as it does at 40% opacity there and stays readable on the faded fill. */
 @supports (color: color-mix(in srgb, red 50%, blue)) {
   .btn-primary[aria-disabled="true"]:focus-visible,
   .btn-outline[aria-disabled="true"]:focus-visible {
@@ -291,6 +291,12 @@ h3 {
 
   .btn-primary[aria-disabled="true"]:focus-visible {
     background: color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .btn-primary[aria-disabled="true"]:focus-visible {
+      color: color-mix(in srgb, var(--on-accent) 40%, transparent);
+    }
   }
 
   .btn-outline[aria-disabled="true"]:focus-visible {
