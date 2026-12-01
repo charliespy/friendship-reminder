@@ -73,10 +73,9 @@ typography:
     lineHeight: 1.38
     letterSpacing: "0.01em"
 rounded:
-  sm: "6px"
   md: "8px"
-  lg: "10px"
   xl: "14px"
+  sheet: "18px"
   pill: "999px"
 spacing:
   "1": "4px"
@@ -304,7 +303,7 @@ The window behind is the plain window grey: the accent stays for the main action
 
 ## Shapes
 
-Liquid Glass's rounder shapes. Buttons, pop-ups, tags and the update line are capsules (999px). On the Mac: 8px for fields and sidebar rows, 14px for groups, the sidebar, the selection and Undo bars, 18px for Done's sheet. On iPhone: 12px for fields, 26px for groups and sheets, and the tab bar a capsule. Discs are round. Lines are 0.5px hairlines. Groups have no borders.
+Liquid Glass's rounder shapes. Buttons, pop-ups and tags are capsules (999px). On the Mac: 8px for fields and sidebar rows, 14px for groups, the sidebar, the selection and Undo bars and the update line (which may wrap), 18px for Done's sheet. On iPhone: 12px for fields, 26px for groups and sheets, and the tab bar a capsule. Discs are round. Lines are 0.5px hairlines. Groups have no borders.
 
 ## Components
 
