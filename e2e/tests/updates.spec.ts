@@ -74,5 +74,5 @@ test("pressed from the keyboard, the busy button keeps focus and a clear focus r
   // The ring isn't faded with the button: only its fill is.
   await expect(button).toHaveCSS("opacity", "1");
   await expect(button).toHaveCSS("outline-style", "solid");
-  expect(alpha(await button.evaluate((el) => getComputedStyle(el).backgroundColor))).toBeLessThan(1);
+  expect(alpha(await button.evaluate((el) => getComputedStyle(el).backgroundColor))).toBeCloseTo(0.4, 2);
 });
