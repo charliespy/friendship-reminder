@@ -273,10 +273,30 @@ h3 {
 }
 
 /* A busy button that keeps focus (aria-disabled, as Updates' button in General) looks the same as one
-   that's turned off, and doesn't press either. */
+   that's turned off; a primary or outline one doesn't press either. */
 .btn:disabled,
 .btn[aria-disabled="true"] {
   opacity: 0.4;
+}
+
+/* Opacity would fade its focus ring too, so a busy primary or outline button with keyboard focus
+   fades only its fill and text, and its ring stays as clear as any other. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  .btn-primary[aria-disabled="true"]:focus-visible,
+  .btn-outline[aria-disabled="true"]:focus-visible {
+    opacity: 1;
+    box-shadow: none;
+  }
+
+  .btn-primary[aria-disabled="true"]:focus-visible {
+    background: color-mix(in srgb, var(--accent) 40%, transparent);
+    color: color-mix(in srgb, var(--on-accent) 40%, transparent);
+  }
+
+  .btn-outline[aria-disabled="true"]:focus-visible {
+    background: color-mix(in srgb, var(--control) 40%, transparent);
+    color: color-mix(in srgb, var(--label) 40%, transparent);
+  }
 }
 
 .btn-primary {

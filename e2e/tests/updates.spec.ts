@@ -40,20 +40,43 @@ test("a new version shows in the menu bar list and in General, ready to install"
   await expect(page.getByRole("button", { name: "Install and Restart" })).toBeVisible();
 });
 
-test("General's Install and Restart looks unavailable while installing, and keeps focus", async ({
-  page,
-  request,
-}) => {
+// The colour's alpha (1 when it has none): rgb(…) / rgba(…, a) / color(srgb … / a).
+const alpha = (color: string) => {
+  const m = /[,/]\s*([\d.]+)\)$/.exec(color);
+  return m && !color.startsWith("rgb(") ? Number(m[1]) : 1;
+};
+
+test("General's Install and Restart looks unavailable while installing", async ({ page, request }) => {
   await seed(request);
   await setUpdate(request, "9.0.0");
   await openPreferences(page, "General");
   const button = page.getByRole("button", { name: "Install and Restart" });
   await expect(button).toHaveCSS("opacity", "1");
+  await button.click();
+  await expect(page.getByTestId("update-status")).toContainText("Installing version 9.0.0…");
+  // Busy, it says so (aria-disabled) rather than turning off; it looks it, as a disabled one does.
+  await expect(button).toHaveAttribute("aria-disabled", "true");
+  await expect(button).toHaveCSS("opacity", "0.4");
+});
+
+test("pressed from the keyboard, the busy button keeps focus and a clear focus ring", async ({ page, request }) => {
+  await seed(request);
+  await setUpdate(request, "9.0.0");
+  await openPreferences(page, "General");
+  const button = page.getByRole("button", { name: "Install and Restart" });
   await button.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("update-status")).toContainText("Installing version 9.0.0…");
-  // Busy, it says so (aria-disabled) rather than turning off, so it keeps focus; it looks it, as a disabled one does.
   await expect(button).toHaveAttribute("aria-disabled", "true");
   await expect(button).toBeFocused();
-  await expect(button).toHaveCSS("opacity", "0.4");
+  expect(await button.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+  // The ring isn't faded with the button: only the fill and the text are.
+  await expect(button).toHaveCSS("opacity", "1");
+  await expect(button).toHaveCSS("outline-style", "solid");
+  const look = await button.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { background: style.backgroundColor, text: style.color };
+  });
+  expect(alpha(look.background)).toBeLessThan(1);
+  expect(alpha(look.text)).toBeLessThan(1);
 });
