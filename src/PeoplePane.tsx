@@ -52,8 +52,9 @@ function PersonForm({
   onDelete?: () => Promise<unknown>;
 }) {
   const [opened] = useState(initial);
-  // Edit's header shows the person as they were when the row opened, like the fields do.
-  const [shown] = useState(who);
+  // Edit's header shows the person, on the day, as they were when the row opened (as the fields do).
+  // Set only for Edit.
+  const [shown] = useState(() => who && { person: who, today });
   const [draft, setDraft] = useState(initial);
   const { run, busy, error, setError } = useAction();
   // Under the field the error is about, when the core says.
@@ -65,7 +66,7 @@ function PersonForm({
   const formRef = useRef<HTMLFormElement>(null);
   // Opened in place of a row further down: bring all of it into view.
   useEffect(() => {
-    if (who) formRef.current?.scrollIntoView?.({ block: "nearest" });
+    if (shown) formRef.current?.scrollIntoView?.({ block: "nearest" });
     // Only when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -90,21 +91,15 @@ function PersonForm({
       className={shown ? "form-inline" : "card form-card"}
       onSubmit={submit}
       // As the row was when opened, like the header and the fields.
-      aria-label={shown ? `Edit ${shown.name}` : submitLabel}
+      aria-label={shown ? `Edit ${shown.person.name}` : submitLabel}
       noValidate
     >
       {shown && (
-        // The row opens up: its top is the row it replaces (disc, name and tag, how often and when).
-        // The heading is just the name; the tag sits beside it, outside.
+        // The row opens up: its top is the row it replaces (disc, name and tag, how often and when),
+        // with the name as the heading.
         <div className="form-who">
-          <Avatar name={shown.name} />
-          <div className="person-text">
-            <div className="person-name">
-              <h3 className="form-heading person-name-text">{shown.name}</h3>
-              <PersonTag person={shown} />
-            </div>
-            <WhenLine person={shown} today={today} before={frequencyLabel(shown.frequencyDays)} />
-          </div>
+          <Avatar name={shown.person.name} />
+          <PersonText person={shown.person} today={shown.today} heading />
         </div>
       )}
       {onImport && (
@@ -213,11 +208,16 @@ function PersonTag({ person }: { person: Person }) {
 }
 
 /** What a row says about the person: the frequency, then when to reach out (only "Missed…" in orange). */
-function PersonText({ person, today }: { person: Person; today: string }) {
+function PersonText({ person, today, heading = false }: { person: Person; today: string; heading?: boolean }) {
   return (
     <div className="person-text">
       <div className="person-name">
-        <span className="person-name-text">{person.name}</span>
+        {/* As the heading of an opened row, the name alone: the tag stays outside it. */}
+        {heading ? (
+          <h3 className="form-heading person-name-text">{person.name}</h3>
+        ) : (
+          <span className="person-name-text">{person.name}</span>
+        )}
         <PersonTag person={person} />
       </div>
       <WhenLine person={person} today={today} before={frequencyLabel(person.frequencyDays)} />

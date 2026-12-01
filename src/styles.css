@@ -55,6 +55,9 @@
   /* Glass's edge: a bright rim on top, a fine line round it. */
   --glass-rim: inset 0 0.5px 0 rgb(255 255 255 / 95%), inset 0 0 0 0.5px rgb(255 255 255 / 50%),
     0 0 0 0.5px rgb(0 0 0 / 12%);
+  /* The iPhone status bar's strip: the window's own colour, see-through enough to blur what
+     scrolls under it. */
+  --bar-tint: var(--window);
   /* The lens behind the chosen tab: faint, so the accent label on it stays readable. */
   --lens: rgb(118 118 128 / 7%);
   /* What floats: a soft drop. Groups sit just off the window (Lift). */
@@ -172,6 +175,13 @@
     :root {
       --focus: color-mix(in srgb, var(--accent) 55%, transparent);
     }
+  }
+}
+
+/* Where colours can be mixed (iOS 16.2 and later), the status bar's strip lets the blur show. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  :root {
+    --bar-tint: color-mix(in srgb, var(--window) 82%, transparent);
   }
 }
 
@@ -635,7 +645,7 @@ select.input:active:not(:disabled) {
   padding: var(--space-3) var(--space-2);
   border-radius: var(--radius-xl);
   background: var(--sidebar);
-  box-shadow: var(--glass-rim), 0 1px 3px rgb(0 0 0 / 6%);
+  box-shadow: var(--glass-rim), var(--lift);
 }
 
 .sidebar .wordmark {
@@ -809,21 +819,9 @@ select.input:active:not(:disabled) {
   margin: 0 0 var(--space-4);
 }
 
-/* Like a row's name: a long one ends in "…" and its tag stays whole after it. */
-.form-who .person-name {
-  display: flex;
-  align-items: center;
-}
-
 .form-who .form-heading {
   margin: 0;
   font-size: var(--text-md);
-}
-
-.form-who .person-meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Delete… in the edit form, at the far left of its buttons. */
@@ -834,18 +832,15 @@ select.input:active:not(:disabled) {
   color: var(--danger);
 }
 
-/* On iPhone it sits on its own line; iOS's quiet buttons are the accent, but Delete… stays red. */
-.phone .btn-quiet.btn-destructive {
-  margin-right: 0;
-  margin-left: 0;
-}
-
-.phone .btn-quiet.btn-destructive,
-.phone .btn-quiet.btn-destructive:hover:not(:disabled) {
+.btn-quiet.btn-destructive:hover:not(:disabled) {
   color: var(--danger);
 }
 
-.btn-quiet.btn-destructive:hover:not(:disabled) {
+/* On iPhone it sits on its own line; iOS's quiet buttons are the accent, but Delete… stays red. */
+.phone .btn-quiet.btn-destructive,
+.phone .btn-quiet.btn-destructive:hover:not(:disabled) {
+  margin-right: 0;
+  margin-left: 0;
   color: var(--danger);
 }
 
@@ -947,14 +942,16 @@ select.input:active:not(:disabled) {
 }
 
 /* People's rows: a long name is cut short with "…" and its tag stays whole after it. */
-.people-row .person-name {
+.people-row .person-name,
+.form-who .person-name {
   display: flex;
   align-items: center;
 }
 
 /* One line: the frequency, then when. Too long for the window, it ends in "…" (the whole of it is
    the line's tooltip). Only a missed day is orange. */
-.people-row .person-meta {
+.people-row .person-meta,
+.form-who .person-meta {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1254,15 +1251,15 @@ select.input:active:not(:disabled) {
 }
 
 .done-option:first-child {
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
 }
 
 .done-option:last-child {
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
 }
 
 .done-option:only-child {
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
 }
 
 button.done-option:hover:not(:disabled) {
@@ -1415,7 +1412,7 @@ button.done-option:disabled {
   right: 0;
   left: 0;
   height: env(safe-area-inset-top);
-  background: color-mix(in srgb, var(--window) 82%, transparent);
+  background: var(--bar-tint);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   content: "";
@@ -2773,9 +2770,6 @@ html.in-browser #root {
     --glass: var(--window);
     --glass-thick: var(--window);
     --glass-blur: none;
-  }
-
-  .phone::before {
-    background: var(--window);
+    --bar-tint: var(--window);
   }
 }
