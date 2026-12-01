@@ -9,12 +9,29 @@ word for word, so it is short and in plain words, under **New**, **Fixed**, **Ch
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
 ### New
 
 - On the Mac, Friendship Reminder looks for a new version once a day and, when there is one, says
   so in the menu bar list and in Settings › General, with **Install and Restart**. You can turn the
   daily check off there, or click **Check Now**. It asks GitHub for the latest version and sends
   nothing about you.
+- A new look on the Mac and iPhone, in the style of macOS 26 and iOS 26: rounder groups, pill-shaped
+  buttons, and frosted glass for what floats over the list, like the iPhone's tab bar, which now
+  floats above the page.
+
+### Fixed
+
+- On iPhone, Delete… in the edit form is red again, and Save is no longer hidden under the tab bar
+  when you edit someone near the bottom of the list.
+
+### Changed
+
+- Editing someone opens their row where it is, keeping their name and when you're due to reach out
+  at the top, instead of a separate blue panel.
+- On iPhone, Account is now at the top of Settings, and Add person is a round + beside Select.
+- Updated the libraries Friendship Reminder is built on.
 
 ### Good to know
 
