@@ -370,6 +370,19 @@ describe("PeoplePane", () => {
     expect(deletePeople).not.toHaveBeenCalled();
   });
 
+  it("moves focus to the delete question's Cancel in Select mode, and back to Delete selected… after Cancel", async () => {
+    render(<PeoplePane view={view([MAYA, THEO])} />);
+    await startSelecting();
+    fireEvent.click(checkbox("Maya Chen"));
+    const ask = button("Delete selected…");
+    ask.focus();
+    await click(ask);
+    expect(document.activeElement).toBe(button("Cancel"));
+    await click(button("Cancel"));
+    expect(screen.queryByText("Delete 1 person?")).toBeNull();
+    expect(document.activeElement).toBe(button("Delete selected…"));
+  });
+
   it("deletes the selected people after a confirmation", async () => {
     render(<PeoplePane view={view([MAYA, THEO, LENA])} />);
     await startSelecting();
@@ -525,6 +538,19 @@ describe("PeoplePane", () => {
     // Focus goes to the Edit button of the person in Theo's place.
     rerender(<PeoplePane view={view([MAYA, LENA])} />);
     expect(document.activeElement).toBe(button("Edit Lena Fischer"));
+  });
+
+  it("moves focus to the delete question's Cancel in the edit form, and back to Delete… after Cancel", async () => {
+    render(<PeoplePane view={view([MAYA, THEO])} />);
+    await click(button("Edit Theo Marsh"));
+    const ask = button("Delete…");
+    ask.focus();
+    await click(ask);
+    const question = screen.getByRole("group", { name: "Delete Theo Marsh" });
+    expect(document.activeElement).toBe(within(question).getByRole("button", { name: "Cancel" }));
+    await click(document.activeElement as HTMLElement);
+    expect(screen.queryByRole("group", { name: "Delete Theo Marsh" })).toBeNull();
+    expect(document.activeElement).toBe(button("Delete…"));
   });
 
   it("shows an error under the field it is about", async () => {

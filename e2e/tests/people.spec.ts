@@ -228,7 +228,16 @@ test("delete one person from their edit form", async ({ page, request }) => {
   await openPreferences(page);
   await page.getByRole("button", { name: "Edit Jonah Okafor" }).click();
   const form = page.getByRole("form", { name: "Edit Jonah Okafor" });
-  await form.getByRole("button", { name: "Delete…" }).click();
+  // From the keyboard, focus goes to the question's Cancel, and back to Delete… after it.
+  const ask = form.getByRole("button", { name: "Delete…" });
+  await ask.focus();
+  await page.keyboard.press("Enter");
+  const question = form.getByRole("group", { name: "Delete Jonah Okafor" });
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(question).toHaveCount(0);
+  await expect(ask).toBeFocused();
+  await ask.click();
   await expect(form).toContainText("Delete Jonah Okafor?");
   await form.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByTestId("person-row")).toHaveCount(2);
