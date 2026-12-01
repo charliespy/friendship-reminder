@@ -766,7 +766,8 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
                 ref={(el) => {
                   if (el && backToDeleteChosen.current) {
                     backToDeleteChosen.current = false;
-                    el.focus();
+                    // Disabled when the search now hides everyone ticked: then the bar's first button.
+                    (el.disabled ? el.parentElement?.querySelector<HTMLElement>(".btn:enabled") : el)?.focus();
                   }
                 }}
                 onClick={() => setConfirming(true)}

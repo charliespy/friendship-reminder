@@ -666,6 +666,18 @@ describe("PeoplePane", () => {
     expect(deletePeople).toHaveBeenCalledWith([21]);
   });
 
+  it("sends focus to Select all after Cancel when the search hides everyone ticked", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => person({ id: 10 + i, name: `Friend ${i + 1}`, due: false }));
+    render(<PeoplePane view={view([MAYA, ...many])} />);
+    await startSelecting();
+    fireEvent.click(checkbox("Maya Chen"));
+    await click(button("Delete selected…"));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), { target: { value: "Friend 12" } });
+    await click(button("Cancel"));
+    expect((button("Delete selected…") as HTMLButtonElement).disabled).toBe(true);
+    expect(document.activeElement).toBe(button("Select all"));
+  });
+
   it("keeps ticks on people the search hides", async () => {
     const many = Array.from({ length: 12 }, (_, i) => person({ id: 10 + i, name: `Friend ${i + 1}`, due: false }));
     render(<PeoplePane view={view([MAYA, ...many])} />);
