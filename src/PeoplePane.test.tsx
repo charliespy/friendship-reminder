@@ -502,6 +502,14 @@ describe("PeoplePane", () => {
     expect(within(rows[1]!).getByRole("heading", { name: "Theo Marsh" })).toBeTruthy();
   });
 
+  it("keeps a due person's tag beside their name in the opened row, out of the heading", async () => {
+    render(<PeoplePane view={view([MAYA, THEO])} />);
+    await click(button("Edit Maya Chen"));
+    const form = screen.getByRole("form", { name: "Edit Maya Chen" });
+    expect(within(form).getByRole("heading", { name: "Maya Chen" })).toBeTruthy();
+    expect(within(form).getByText("Due")).toBeTruthy();
+  });
+
   it("deletes the person being edited from the form, after asking", async () => {
     const { rerender } = render(<PeoplePane view={view([MAYA, THEO, LENA])} />);
     await click(button("Edit Theo Marsh"));

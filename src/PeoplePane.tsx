@@ -1,5 +1,5 @@
 /** Preferences › People: add, edit, mark done and delete the people Friendship Reminder reminds you about. */
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, type IsoDate, type Person, type View } from "./api";
 import { Avatar } from "./components/Avatar";
 import { GoneNotice } from "./components/GoneNotice";
@@ -28,7 +28,6 @@ const SEARCH_FROM = 13;
 function PersonForm({
   initial,
   today,
-  heading,
   who,
   submitLabel,
   onSubmit,
@@ -38,9 +37,10 @@ function PersonForm({
 }: {
   initial: Draft;
   today: string;
-  /** Shown over the fields, and names the form ("Edit Theo Marsh"); the submit label otherwise. */
-  heading?: string;
-  /** Edit only: the person, shown at the top of the opened row as their row showed them. */
+  /**
+   * Edit only: the person. The form opens in place of their row, shows them at its top as the row
+   * did, and is named "Edit Theo Marsh"; Add's form is named by its submit label.
+   */
   who?: Person;
   submitLabel: string;
   /** `opened` is the draft as the form first showed it. */
@@ -59,15 +59,13 @@ function PersonForm({
   // Under the field the error is about, when the core says.
   const errors = useFieldErrors(FORM_FIELDS, error);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const id = useId();
-  const headingId = `${id}-heading`;
   // A save can finish after the form was closed another way (e.g. Edit on someone else); then
   // there's nothing left to close, and no focus to send back.
   const mounted = useRef(true);
   const formRef = useRef<HTMLFormElement>(null);
   // Opened in place of a row further down: bring all of it into view.
   useEffect(() => {
-    if (heading) formRef.current?.scrollIntoView?.({ block: "nearest" });
+    if (who) formRef.current?.scrollIntoView?.({ block: "nearest" });
     // Only when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -89,31 +87,26 @@ function PersonForm({
   return (
     <form
       ref={formRef}
-      className={heading ? "form-inline" : "card form-card"}
+      className={shown ? "form-inline" : "card form-card"}
       onSubmit={submit}
-      aria-label={shown ? heading : heading ? undefined : submitLabel}
-      aria-labelledby={heading && !shown ? headingId : undefined}
+      // As the row was when opened, like the header and the fields.
+      aria-label={shown ? `Edit ${shown.name}` : submitLabel}
       noValidate
     >
-      {heading &&
-        (shown ? (
-          // The row opens up: its top is the row it replaces (disc, name and tag, how often and
-          // when). The form itself is named "Edit Theo Marsh".
-          <div className="form-who">
-            <Avatar name={shown.name} />
-            <div className="person-text">
-              <h3 className="person-name form-heading">
-                <span className="person-name-text">{shown.name}</span>
-                <PersonTag person={shown} />
-              </h3>
-              <WhenLine person={shown} today={today} before={frequencyLabel(shown.frequencyDays)} />
+      {shown && (
+        // The row opens up: its top is the row it replaces (disc, name and tag, how often and when).
+        // The heading is just the name; the tag sits beside it, outside.
+        <div className="form-who">
+          <Avatar name={shown.name} />
+          <div className="person-text">
+            <div className="person-name">
+              <h3 className="form-heading person-name-text">{shown.name}</h3>
+              <PersonTag person={shown} />
             </div>
+            <WhenLine person={shown} today={today} before={frequencyLabel(shown.frequencyDays)} />
           </div>
-        ) : (
-          <h3 className="form-heading" id={headingId}>
-            {heading}
-          </h3>
-        ))}
+        </div>
+      )}
       {onImport && (
         <div className="import-row">
           <span className="choice-text">Add one or more people from your contacts.</span>
@@ -557,7 +550,6 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
       key={p.id}
       initial={{ name: p.name, frequencyDays: p.frequencyDays, lastConnected: p.lastConnected }}
       today={view.today}
-      heading={`Edit ${p.name}`}
       who={p}
       submitLabel="Save changes"
       onSubmit={(d, opened) =>
