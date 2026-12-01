@@ -156,3 +156,103 @@ fn numbering_goes_on_from_where_it_was() {
     u.continue_from(40);
     assert!(u.view().seq > 40);
 }
+
+#[test]
+fn a_key_line_that_isn_t_a_minisign_key_is_refused() {
+    use base64::Engine as _;
+    use friends_core::updates::is_update_key;
+    let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+    let key_file = |payload: &[u8]| {
+        b64(format!(
+            "untrusted comment: minisign public key: 0101010101010101\n{}\n",
+            b64(payload)
+        )
+        .as_bytes())
+    };
+    // The right comment line, but a key a byte short, or one that isn't an Ed25519 key.
+    assert!(!is_update_key(&key_file(
+        &[b"Ed".as_slice(), &[1; 8], &[7; 31]].concat()
+    )));
+    assert!(!is_update_key(&key_file(
+        &[b"XX".as_slice(), &[1; 8], &[7; 32]].concat()
+    )));
+    // A real key without the comment line before it.
+    let payload = [b"Ed".as_slice(), &[1; 8], &[7; 32]].concat();
+    assert!(!is_update_key(&b64(
+        format!("{}\n", b64(&payload)).as_bytes()
+    )));
+}
+
+#[test]
+fn an_answer_it_can_t_read_says_so_and_keeps_what_it_knew() {
+    use friends_core::updates::{LookFailed, Updates};
+    const HOUR: i64 = 60 * 60 * 1000;
+    const DAY: i64 = 24 * HOUR;
+    let mut u = Updates::new("0.5.0", true);
+    let look = u.start_look(DAY).unwrap();
+    assert!(u.look_done(look, Ok(Some("0.6.0".into())), DAY));
+
+    // A day later, an answer it can't read.
+    assert!(u.due(2 * DAY));
+    let look = u.start_look(2 * DAY).unwrap();
+    assert!(u.look_done(look, Err(LookFailed::Unreadable), 2 * DAY));
+    let error = u.view().error.as_deref().unwrap();
+    assert!(error.contains("Couldn't read the latest version"));
+    assert!(!error.contains("internet connection"));
+    assert!(!u.view().checking);
+    assert_eq!(u.view().available.as_deref(), Some("0.6.0"));
+    assert_eq!(u.view().last_checked, Some(DAY));
+    // It didn't hear back, so it tries again an hour after this look, not a day.
+    assert!(!u.due(2 * DAY + HOUR / 2));
+    assert!(u.due(2 * DAY + HOUR));
+
+    // The next look clears the error.
+    u.start_look(2 * DAY + HOUR).unwrap();
+    assert!(u.view().error.is_none());
+}
+
+#[test]
+fn a_look_that_finds_nothing_newer_lets_go_of_the_version_found_before() {
+    use friends_core::updates::{NotNow, Updates};
+    let mut u = Updates::new("0.5.0", true);
+    let look = u.start_look(1_000).unwrap();
+    u.look_done(look, Ok(Some("0.6.0".into())), 2_000);
+    assert_eq!(u.view().available.as_deref(), Some("0.6.0"));
+
+    // GitHub no longer lists a newer version: nothing to offer, nothing to install.
+    let look = u.start_look(3_000).unwrap();
+    u.look_done(look, Ok(None), 4_000);
+    assert!(u.view().available.is_none());
+    assert_eq!(u.view().last_checked, Some(4_000));
+    assert!(u.view().error.is_none());
+    assert_eq!(u.start_install(), Err(NotNow::NothingToInstall));
+}
+
+#[test]
+fn only_the_look_running_now_counts() {
+    use friends_core::updates::Updates;
+    let mut u = Updates::new("0.5.0", true);
+    let first = u.start_look(1).unwrap();
+    u.look_abandoned(first);
+    let second = u.start_look(2).unwrap();
+    assert_ne!(first, second);
+    let seq = u.view().seq;
+    // The first look, finishing late: doesn't count, changes nothing, not even the numbering.
+    assert!(!u.look_done(first, Ok(Some("9.9.9".into())), 3));
+    assert_eq!(u.view().seq, seq);
+    // The look running now counts, once.
+    assert!(u.look_done(second, Ok(None), 4));
+    assert!(!u.look_done(second, Ok(Some("9.9.9".into())), 5));
+    assert!(u.view().available.is_none());
+}
+
+#[test]
+fn an_install_that_can_t_start_says_why_except_to_a_second_press() {
+    use friends_core::updates::NotNow;
+    assert_eq!(NotNow::Installing.message(), None);
+    assert!(NotNow::Looking.message().unwrap().contains("Still looking"));
+    assert!(NotNow::NothingToInstall
+        .message()
+        .unwrap()
+        .contains("no new version"));
+}
