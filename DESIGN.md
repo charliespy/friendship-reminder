@@ -303,7 +303,7 @@ The window behind is the plain window grey: the accent stays for the main action
 
 ## Shapes
 
-Liquid Glass's rounder shapes. Buttons, pop-ups and tags are capsules (999px). On the Mac: 8px for fields and sidebar rows, 14px for groups, the sidebar, the selection and Undo bars and the update line (which may wrap), 18px for Done's sheet. On iPhone: 12px for fields, 26px for groups and sheets, and the tab bar a capsule. Discs are round. Lines are 0.5px hairlines. Groups have no borders.
+Liquid Glass's rounder shapes. Buttons, pop-ups and tags are capsules (999px). On the Mac: 8px for fields and sidebar rows, 14px for groups, the sidebar, the selection and Undo bars and the update line (the last two may wrap), 18px for Done's sheet. On iPhone: 12px for fields, 26px for groups and sheets, and the tab bar a capsule. Discs are round. Lines are 0.5px hairlines. Groups have no borders.
 
 ## Components
 
@@ -322,7 +322,7 @@ Standard macOS push buttons.
 Done first asks "When were you in touch with …?" in a sheet over the window: the Window grey box (10px corners, a soft drop shadow, a dim backdrop), the answers as a grouped list (title, then the date in Label 2), and a quiet Cancel. The answers are the day suggested (once it has come), Today, and Another day…, which opens a date field (on the day suggested, else yesterday) and a primary Done. The focus ring is drawn inside an answer, following the group's corners.
 
 ### Undo
-After a Done or removing blocked dates, a status line under the list for 8 seconds ("Marked Maya Chen as done · Undo", "Removed Winter trip · Undo"): a Group White strip with 10px corners and a soft drop shadow, 12px text, and an accent Undo button. It stays in view at the bottom while the list scrolls, and waits while the pointer or focus is on it.
+After a Done or removing blocked dates, a status line under the list for 8 seconds ("Marked Maya Chen as done · Undo", "Removed Winter trip · Undo"): a glass strip with the groups' corners and a soft drop shadow, 12px text, and an accent Undo button. It stays in view at the bottom while the list scrolls, and waits while the pointer or focus is on it. A long message (an Undo refused, with what to do instead) wraps onto more lines; it is never cut short.
 - **Sign in with Apple:** black on light, white on dark, per Apple's rules.
 - **Disabled:** 40% opacity. State changes are instant, as on the Mac: no fades.
 

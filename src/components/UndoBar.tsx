@@ -81,8 +81,17 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   // The line waits while the pointer or focus is on it, so it never goes from under someone reading
-  // it or about to press Undo.
+  // it or about to press Undo. Each holds it on its own: one leaving doesn't let go of the other's.
   const [held, setHeld] = useState(false);
+  const pointerOn = useRef(false);
+  const focusOn = useRef(false);
+  const hold = useCallback((h: { pointer?: boolean; focus?: boolean }) => {
+    if (h.pointer !== undefined) pointerOn.current = h.pointer;
+    if (h.focus !== undefined) focusOn.current = h.focus;
+    setHeld(pointerOn.current || focusOn.current);
+  }, []);
+  // The line went, or was taken away, from under the pointer or focus: no leave or blur comes for it.
+  const letGo = useCallback(() => hold({ pointer: false, focus: false }), [hold]);
   const seq = useRef(0);
   const bar = useRef<HTMLDivElement>(null);
 
@@ -91,13 +100,12 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     setError(null);
     setRefused(false);
     // A line taken away with focus or the pointer on it gets no blur or leave: start the new one free.
-    setHeld(false);
-  }, []);
+    letGo();
+  }, [letGo]);
 
   // A window that goes away (the menu bar list hiding) gets no pointer-leave or blur for the line:
   // let go of it then, so it can't stay up until the window comes back.
   useEffect(() => {
-    const letGo = () => setHeld(false);
     const onHide = () => document.visibilityState === "hidden" && letGo();
     window.addEventListener("blur", letGo);
     document.addEventListener("visibilitychange", onHide);
@@ -105,13 +113,16 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("blur", letGo);
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, []);
+  }, [letGo]);
 
   useEffect(() => {
     if (!offer || held || busy) return;
-    const timer = setTimeout(() => setOffer(null), UNDO_MS);
+    const timer = setTimeout(() => {
+      setOffer(null);
+      letGo();
+    }, UNDO_MS);
     return () => clearTimeout(timer);
-  }, [offer, held, busy]);
+  }, [offer, held, busy, letGo]);
 
   const undo = async () => {
     if (!offer) return;
@@ -122,18 +133,23 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     try {
       // The core takes it back as it kept it.
       await api.undo(offer.token);
-      // Only this offer's line goes: a change made while the undo ran keeps its own.
-      setOffer((o) => (o?.key === taken ? null : o));
-      setHeld(false);
+      // Only this offer's line goes: a change made while the undo ran keeps its own, and its hold.
+      if (seq.current === taken) {
+        setOffer(null);
+        letGo();
+      }
       const scope = bar.current?.parentElement;
       if (hadFocus && offer.focus && scope) focusWhenShown(offer.focus, scope);
     } catch (e) {
       if (seq.current === taken) {
         setError(errorMessage(e));
         // A save that failed can be tried again; anything else can't.
-        setRefused(errorKind(e) !== "storage");
-        // A button switched off keeps focus without a blur: let go, so the line can go.
-        setHeld(false);
+        const retry = errorKind(e) === "storage";
+        setRefused(!retry);
+        // A pointer still on the line keeps it while the reason is read, until it leaves. Focus keeps
+        // it only on a button that can be pressed again: one switched off keeps focus without a blur,
+        // so the line could never go.
+        hold({ focus: retry && (bar.current?.contains(document.activeElement) ?? false) });
       }
     } finally {
       setBusy(false);
@@ -148,11 +164,16 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         className="undo-region"
         role="status"
         ref={bar}
-        onPointerEnter={() => setHeld(true)}
-        onPointerLeave={() => setHeld(false)}
-        onFocus={() => setHeld(true)}
+        onPointerEnter={() => hold({ pointer: true })}
+        // A pointer that rested here while the line was let go (a new line, the window back) holds
+        // it again once it moves.
+        onPointerMove={() => pointerOn.current || hold({ pointer: true })}
+        onPointerLeave={() => hold({ pointer: false })}
+        // A switched-off button (a refused Undo) can't hold it: focus coming back to it, with the
+        // window, would keep the line up for good.
+        onFocus={(e) => (e.target as Element).matches(":disabled") || hold({ focus: true })}
         onBlur={(e) => {
-          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setHeld(false);
+          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) hold({ focus: false });
         }}
       >
         {offer && (

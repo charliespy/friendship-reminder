@@ -14,7 +14,8 @@ export interface SeedPerson {
   lastConnected: string;
 }
 
-async function call(request: APIRequestContext, cmd: string, args: Record<string, unknown>) {
+/** Runs a command through the devserver, as the app would. */
+export async function call(request: APIRequestContext, cmd: string, args: Record<string, unknown>) {
   const res = await request.post(`${server}/invoke`, { data: { cmd: "call", args: { cmd, args } }, headers: JSON_HEADERS });
   expect(res.ok(), await res.text()).toBeTruthy();
   return res.json();
