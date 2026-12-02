@@ -74,7 +74,11 @@ describe("AccountSection", () => {
     signOut.mockResolvedValue({ status: "signedOut", warning: null });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
     expect(signOut).not.toHaveBeenCalled();
-    expect(screen.getByText("Sign out? Your list stays on this Mac but stops syncing.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Sign out? Your list goes with your account: it leaves this Mac and comes back when you sign in again.",
+      ),
+    ).toBeTruthy();
     // Cancel goes back, with nothing done.
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
     expect(signOut).not.toHaveBeenCalled();
@@ -89,7 +93,7 @@ describe("AccountSection", () => {
     render(<AccountSection phone />);
     await act(async () => {});
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
-    expect(screen.getByText(/stays on this iPhone/)).toBeTruthy();
+    expect(screen.getByText(/it leaves this iPhone/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign out" }).className).toContain("btn-danger");
   });
 
@@ -240,15 +244,16 @@ describe("AccountSection", () => {
       await click("Delete Account…");
       const question = screen.getByRole("group", { name: /Delete your account\?/ });
       expect(question.textContent).toContain("deleted for good");
-      expect(question.textContent).toContain("This Mac keeps its list, unsynced.");
-      expect(question.textContent).toContain("other devices are signed out");
+      expect(question.textContent).toContain(
+        "Your account and your list are deleted for good, from this Mac and your other devices.",
+      );
       expect(question.textContent).not.toContain("Apple asks");
       expect(button("Delete Account").className).toContain("btn-danger");
       expect(document.activeElement).toBe(button("Cancel"));
       deleteAccount.mockResolvedValue({ status: "signedOut", warning: null, deleted: true });
       await click("Delete Account");
       expect(deleteAccount).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole("status").textContent).toBe("Your account was deleted. Your list stays on this Mac.");
+      expect(screen.getByRole("status").textContent).toBe("Your account and your list were deleted.");
       expect(screen.getByRole("button", { name: /Sign in with Apple/ })).toBeTruthy();
       // Signing in again clears the note.
       act(() => pushAccount(SIGNED_IN));
@@ -271,7 +276,7 @@ describe("AccountSection", () => {
       await act(async () => {});
       await click("Delete Account…");
       const question = screen.getByRole("group", { name: /Delete your account\?/ });
-      expect(question.textContent).toContain("This iPhone keeps its list");
+      expect(question.textContent).toContain("from this iPhone and your other devices");
       expect(question.textContent).toContain("Apple asks you to confirm it's you.");
     });
 

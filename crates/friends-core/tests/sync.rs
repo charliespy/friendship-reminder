@@ -967,53 +967,112 @@ fn a_tie_with_a_change_made_during_the_download_keeps_the_change() {
 }
 
 #[test]
-fn a_deleted_accounts_list_stays_and_goes_up_whole_to_the_next_account() {
+fn leaving_the_account_takes_its_list_off_the_device() {
     let (mut data, _) = synced_with_ada();
     change(&mut data, 200, |d| {
         d.set_day_setting(DayToggle::Custom, None, today()).unwrap();
-        let id = d.people[0].id;
-        d.delete_people(&[id]);
-        d.add_person("Grace", 30, day(2026, 8, 1), today()).unwrap();
+        d.add_blocked(day(2026, 9, 1), day(2026, 9, 7), "Trip", today())
+            .unwrap();
     });
-    assert!(!data.sync.tombstones.is_empty());
-    // Another account's list stays that account's.
-    assert!(!data.forget_account("22222222-2222-2222-2222-222222222222"));
-    assert_eq!(data.sync.owner.as_deref(), Some(OWNER));
-
-    assert!(data.forget_account(OWNER));
+    data.settings.notifications = false;
+    assert!(data.belongs_to(OWNER));
+    assert!(!data.belongs_to("22222222-2222-2222-2222-222222222222"));
+    data.leave_account();
+    assert!(data.people.is_empty());
+    assert!(data.blocked.is_empty());
+    assert_eq!(data.settings.day_toggle, DayToggle::default());
     assert_eq!(data.sync.owner, None);
-    assert!(data.sync.tombstones.is_empty());
-    assert_eq!(data.people.len(), 1);
-    // Nothing waits to upload while signed out…
-    assert!(!data.has_unsynced());
-    // …and signing in to a new account (or the same Apple ID again, as a new account) uploads it
-    // all, without putting it aside as the old account's.
-    let next = "33333333-3333-3333-3333-333333333333";
-    assert!(!data.belongs_to_another_account(next));
-    let sent = data.sync_start(next);
-    assert_eq!(sent.people.len(), 1);
-    assert_eq!(sent.people[0].name.as_deref(), Some("Grace"));
-    assert!(sent.settings.is_some());
+    assert!(!data.has_unsent());
+    // This device's own setting stays.
+    assert!(!data.settings.notifications);
 }
 
 #[test]
-fn the_app_saves_a_list_unlinked_from_a_deleted_account() {
-    let dir = std::env::temp_dir().join(format!("friends-forget-test-{}", std::process::id()));
+fn what_never_reached_the_account_is_unsent() {
+    // A list made before signing in, not uploaded yet.
+    let mut data = Data::default();
+    assert!(!data.has_unsent());
+    change(&mut data, 100, |d| {
+        d.add_person("Ada", 30, day(2026, 8, 1), today()).unwrap();
+    });
+    assert!(data.has_unsent());
+    assert!(data.belongs_to(OWNER));
+    // Uploaded: nothing unsent, until the next change.
+    let sent = data.sync_start(OWNER);
+    data.sync_pushed(&sent);
+    assert!(!data.has_unsent());
+    change(&mut data, 200, |d| {
+        d.add_person("Grace", 30, day(2026, 8, 1), today()).unwrap();
+    });
+    assert!(data.has_unsent());
+}
+
+#[test]
+fn the_app_keeps_a_copy_of_what_never_reached_the_account() {
+    let dir = std::env::temp_dir().join(format!("friends-leave-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("friends.json");
+    let add = |app: &mut App, name: &str| {
+        app.call(
+            "add_person",
+            json!({"name": name, "frequencyDays": 30, "lastConnected": "2026-08-19"}),
+            today(),
+        )
+        .unwrap();
+    };
     let mut app = App::open(Store::new(&path)).unwrap();
+    add(&mut app, "Ada");
+    let sent = app.sync_start(OWNER).unwrap();
+    app.sync_pushed(&sent).unwrap();
+
+    // Another account's list stays.
+    assert!(!app
+        .leave_account(Some("22222222-2222-2222-2222-222222222222"), true)
+        .unwrap());
+    assert_eq!(app.data().people.len(), 1);
+
+    // All synced: cleared, with no copy.
+    assert!(app.leave_account(Some(OWNER), true).unwrap());
+    assert!(App::open(Store::new(&path))
+        .unwrap()
+        .data()
+        .people
+        .is_empty());
+    assert!(!dir.join("friends.json.signed-out-1").exists());
+
+    // Something unsent: kept in a copy first.
+    add(&mut app, "Grace");
+    let sent = app.sync_start(OWNER).unwrap();
+    app.sync_pushed(&sent).unwrap();
     app.call(
         "add_person",
-        json!({"name": "Ada", "frequencyDays": 30, "lastConnected": "2026-08-19"}),
+        json!({"name": "Alan", "frequencyDays": 30, "lastConnected": "2026-08-01"}),
         today(),
     )
     .unwrap();
-    let sent = app.sync_start(OWNER).unwrap();
-    app.sync_pushed(&sent).unwrap();
-    app.forget_account(OWNER).unwrap();
-    let reopened = App::open(Store::new(&path)).unwrap();
-    assert_eq!(reopened.data().sync.owner, None);
-    assert_eq!(reopened.data().people.len(), 1);
+    let alan = app.data().people[1].id;
+    let token = app
+        .call(
+            "mark_done",
+            json!({ "id": alan, "on": "2026-08-19" }),
+            today(),
+        )
+        .unwrap()
+        .undo_token
+        .expect("a Done can be undone");
+    assert!(app.leave_account(Some(OWNER), true).unwrap());
+    let copy = App::open(Store::new(dir.join("friends.json.signed-out-1"))).unwrap();
+    let names: Vec<_> = copy.data().people.iter().map(|p| p.name.clone()).collect();
+    assert_eq!(names, ["Grace", "Alan"]);
+    // Nothing to undo from a list that's gone.
+    assert!(app
+        .call("undo", json!({ "token": token }), today())
+        .is_err());
+
+    // A deleted account's list goes without a copy.
+    add(&mut app, "Edsger");
+    assert!(app.leave_account(Some(OWNER), false).unwrap());
+    assert!(!dir.join("friends.json.signed-out-2").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }

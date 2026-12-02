@@ -28,12 +28,13 @@ pub enum Nudge {
     Now,
 }
 
-/// Where to send nudges.
-pub struct Syncer(Mutex<Option<Sender<Nudge>>>);
+/// Where to send nudges, and a lock so one sync runs at a time (the sync thread's, or Sign out's last
+/// upload).
+pub struct Syncer(Mutex<Option<Sender<Nudge>>>, Mutex<()>);
 
 impl Syncer {
     pub fn new() -> Syncer {
-        Syncer(Mutex::new(None))
+        Syncer(Mutex::new(None), Mutex::new(()))
     }
 }
 
@@ -73,22 +74,24 @@ pub fn start(app: &AppHandle) {
                 Ok(Nudge::Now) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
-            wait = if run(&app) { EVERY } else { RETRY };
+            wait = if run(&app).is_ok() { EVERY } else { RETRY };
         }
     });
 }
 
-/// One sync, if signed in. Returns whether it worked (or there was nothing to do).
-fn run(app: &AppHandle) -> bool {
+/// One sync, if signed in. `Err` says why it didn't work (`Ok` when there was nothing to do).
+pub fn run(app: &AppHandle) -> Result<(), String> {
+    let syncer = app.state::<Syncer>();
+    let _one_at_a_time = syncer.1.lock().unwrap_or_else(|e| e.into_inner());
     let Some(config) = app.state::<Account>().config() else {
-        return true;
+        return Ok(());
     };
     let session = match account::session_for_sync(app, false) {
         Ok(Some(s)) => s,
-        Ok(None) => return true,
+        Ok(None) => return Ok(()),
         Err(e) => {
-            account::set_sync(app, |v| v.error = Some(e));
-            return false;
+            account::set_sync(app, |v| v.error = Some(e.clone()));
+            return Err(e);
         }
     };
     account::set_sync(app, |v| v.syncing = true);
@@ -125,5 +128,8 @@ fn run(app: &AppHandle) -> bool {
             Err(e) => v.error = Some(e.to_string()),
         }
     });
-    matches!(result, Ok(_) | Err(SyncError::SignedOut))
+    match result {
+        Ok(_) | Err(SyncError::SignedOut) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
 }

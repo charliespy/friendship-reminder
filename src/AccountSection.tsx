@@ -52,7 +52,9 @@ export function AccountSection({ phone = false }: { phone?: boolean }) {
           </div>
         ) : account?.status === "signedIn" && confirming === "signOut" ? (
           <div className="account-row account-confirm">
-            <span className="choice-text">Sign out? Your list stays on this {device} but stops syncing.</span>
+            <span className="choice-text">
+              Sign out? Your list goes with your account: it leaves this {device} and comes back when you sign in again.
+            </span>
             <span className="account-actions">
               <button className="btn btn-outline" disabled={busy} onClick={() => setConfirming(null)}>
                 Cancel
@@ -75,8 +77,7 @@ export function AccountSection({ phone = false }: { phone?: boolean }) {
               <span className="choice-title">Delete your account?</span>
               <br />
               <span className="choice-text">
-                Your account and the list synced to it are deleted for good. This {device} keeps its list, unsynced.
-                Your other devices are signed out and keep their copies.
+                Your account and your list are deleted for good, from this {device} and your other devices.
                 {phone && " Apple asks you to confirm it's you."}
               </span>
             </span>
@@ -138,7 +139,7 @@ export function AccountSection({ phone = false }: { phone?: boolean }) {
       )}
       {account?.status === "signedOut" && deleted && (
         <p className="hint" role="status">
-          Your account was deleted. Your list stays on this {device}.
+          Your account and your list were deleted.
         </p>
       )}
       {account?.status === "unavailable" && <p className="hint">{account.reason}</p>}

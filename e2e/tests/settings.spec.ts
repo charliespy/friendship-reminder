@@ -42,10 +42,7 @@ test("Custom days aims only for the days picked", async ({ page, request }) => {
   await expect(page.getByTestId("person-row")).toContainText("in 4 weeks · Mon, Dec 14");
 });
 
-test("after Save or Discard, focus goes to the day setting now chosen, not to the page", async ({
-  page,
-  request,
-}) => {
+test("after Save or Discard, focus goes to the day setting now chosen, not to the page", async ({ page, request }) => {
   await seed(request, { people: [ANA] });
   await openPreferences(page, "General");
   const press = async (name: string) => {
@@ -112,8 +109,8 @@ test("a weekend that goes by without Done pushes the person to the next one", as
   await expect(page.getByTestId("due-person")).toContainText("Missed Sat, Dec 5 · next Sat, Dec 12");
 });
 
-test("signing in with Apple shows the account, and signing out clears it", async ({ page, request }) => {
-  await seed(request);
+test("signing in with Apple shows the account, and signing out clears it and the list", async ({ page, request }) => {
+  await seed(request, { people: [ANA] });
   await openPreferences(page, "General");
   // The test server stands in for Apple's sheet and the account server.
   await page.getByRole("button", { name: /Sign in with Apple/ }).click();
@@ -123,12 +120,19 @@ test("signing in with Apple shows the account, and signing out clears it", async
   await page.getByRole("tab", { name: "General" }).click();
   await expect(page.getByText("Signed in with Apple")).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByText("Sign out? Your list stays on this Mac but stops syncing.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Sign out? Your list goes with your account: it leaves this Mac and comes back when you sign in again.",
+    ),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: /Sign in with Apple/ })).toBeEnabled();
+  // The list went with the account.
+  await page.getByRole("tab", { name: "People" }).click();
+  await expect(page.getByText("Ana Torres")).toHaveCount(0);
 });
 
-test("deleting the account asks first, then signs out and keeps the list", async ({ page, request }) => {
+test("deleting the account asks first, then signs out and the list goes too", async ({ page, request }) => {
   await seed(request, { people: [ANA] });
   await openPreferences(page, "General");
   await page.getByRole("button", { name: /Sign in with Apple/ }).click();
@@ -137,16 +141,16 @@ test("deleting the account asks first, then signs out and keeps the list", async
   // Cancel deletes nothing.
   await page.getByRole("button", { name: "Delete Account…" }).click();
   const question = page.getByRole("group", { name: /Delete your account\?/ });
-  await expect(question).toContainText("This Mac keeps its list, unsynced.");
+  await expect(question).toContainText("deleted for good, from this Mac and your other devices");
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByText("Signed in with Apple")).toBeVisible();
 
   await page.getByRole("button", { name: "Delete Account…" }).click();
   await page.getByRole("button", { name: "Delete Account", exact: true }).click();
-  await expect(page.getByText("Your account was deleted. Your list stays on this Mac.")).toBeVisible();
+  await expect(page.getByText("Your account and your list were deleted.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Sign in with Apple/ })).toBeEnabled();
   await page.getByRole("tab", { name: "People" }).click();
-  await expect(page.getByText("Ana Torres")).toBeVisible();
+  await expect(page.getByText("Ana Torres")).toHaveCount(0);
 });
 
 test("a deletion that fails says why and stays signed in", async ({ page, request }) => {

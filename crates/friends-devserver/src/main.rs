@@ -226,14 +226,17 @@ impl Dev {
                 Ok(self.account())
             }
             "cancel_sign_in" => Ok(self.account()),
+            // As the app does: the list goes with the account. (Nothing here ever fails to upload.)
             "sign_out" => {
                 self.signed_in = false;
+                self.leave_account();
                 Ok(self.account())
             }
             // As the app does once the account server deleted the account (and, on iPhone,
-            // Apple's sheet confirmed it): signed out, with the list kept.
+            // Apple's sheet confirmed it): signed out, and the list is gone.
             "delete_account" => {
                 self.signed_in = false;
+                self.leave_account();
                 let mut answer = self.account();
                 answer["deleted"] = json!(true);
                 Ok(answer)
@@ -373,6 +376,13 @@ impl Dev {
         let chosen = Chosen::when_listing(limited, just_shared_some, before_trip, &now);
         let picked = just_chosen(&contacts, &chosen);
         json!({ "status": "allowed", "contacts": contacts, "limited": limited, "picked": picked })
+    }
+
+    /// Takes the list off "this device", as signing out or deleting the account does.
+    fn leave_account(&mut self) {
+        if let Err(e) = self.app.leave_account(None, false) {
+            eprintln!("friends-devserver: couldn't clear the list: {e}");
+        }
     }
 
     fn account(&self) -> Value {

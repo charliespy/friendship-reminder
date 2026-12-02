@@ -200,9 +200,8 @@ fn renewed(app: &AppHandle, force: bool) -> Result<Option<Session>, AuthError> {
         Ok(None) => {}
         Err(e) => eprintln!("friends: couldn't update the Keychain: {e}"),
     }
-    // Once signed out, so no sync links the list back.
-    if failure.as_ref().is_some_and(AuthError::account_is_gone) {
-        unlink_list(app, &session.user_id);
+    if let Some(e) = &failure {
+        signed_out_by_server(app, &session.user_id, e);
     }
     publish(app);
     match failure {
@@ -211,16 +210,28 @@ fn renewed(app: &AppHandle, force: bool) -> Result<Option<Session>, AuthError> {
     }
 }
 
-/// Account `user` is gone (deleted here or on another device): the list stays, no longer linked to
-/// it, so signing in to another account (or the same Apple ID again, which makes a new account)
-/// uploads it instead of putting it aside as the deleted account's.
-fn unlink_list(app: &AppHandle, user: &str) {
+/// Once signed in, the list belongs to the account: leaving account `user` (signing out, or the
+/// account being deleted) takes it off this device. When `keep_unsent`, anything that never reached
+/// the account is saved to a copy next to the data file first. Called once signed out, so no sync
+/// links the list back (a sync checks it's still signed in under the list's lock).
+fn leave_list(app: &AppHandle, user: &str, keep_unsent: bool) {
     let state = app.state::<crate::State>();
     let mut core = crate::lock(&state);
-    if let Err(e) = core.forget_account(user) {
-        // The list still names the deleted account, so signing in to another one puts it aside in
-        // a copy (as for any other account's list) rather than losing it.
-        eprintln!("friends: couldn't unlink the list from the deleted account: {e}");
+    match core.leave_account(Some(user), keep_unsent) {
+        // Under the lock, so views reach the windows in order (and the iPhone books no reminders
+        // for people who left with the account).
+        Ok(true) => crate::publish_if_changed(app, &core.view(crate::today())),
+        Ok(false) => {}
+        Err(e) => eprintln!("friends: couldn't take the list off this device: {e}"),
+    }
+}
+
+/// A renewal of `user`'s session failed with `e`: if that signed out, the list goes with the account
+/// (kept in a copy if something never reached it, unless the account itself is gone).
+fn signed_out_by_server(app: &AppHandle, user: &str, e: &AuthError) {
+    let signed_out = app.state::<Account>().state().session().is_none();
+    if e.session_is_dead() && signed_out {
+        leave_list(app, user, !e.account_is_gone());
     }
 }
 
@@ -314,15 +325,15 @@ pub fn restore(app: &AppHandle) {
     if let Err(e) = &refreshed {
         eprintln!("friends: couldn't refresh the saved sign-in: {e:?}");
     }
-    let gone = refreshed.as_ref().is_err_and(AuthError::account_is_gone);
+    let failure = refreshed.as_ref().err().cloned();
     let finished = account.state().finish_restore(generation, refreshed, save);
     match finished {
         Ok(Some(unwanted)) => end_on_server(client, unwanted),
         Ok(None) => {}
         Err(e) => eprintln!("friends: couldn't update the Keychain: {e}"),
     }
-    if gone {
-        unlink_list(app, &saved.user_id);
+    if let Some(e) = &failure {
+        signed_out_by_server(app, &saved.user_id, e);
     }
     publish(app);
 }
@@ -603,12 +614,33 @@ fn end_on_server(client: Client<HttpTransport>, session: Session) {
     });
 }
 
-/// Signs out once the Keychain has let go of the session (one left behind would sign back in at the
-/// next launch), then ends the session on Supabase's side in the background.
+/// Signs out, and the list goes with the account: it leaves this device, and comes back down when
+/// the user signs in again. Anything not uploaded yet goes up first; if it can't (offline), nothing
+/// changes and the error says so. Signs out once the Keychain has let go of the session (one left
+/// behind would sign back in at the next launch), then ends the session on Supabase's side in the
+/// background.
 #[tauri::command]
 pub async fn sign_out(app: AppHandle) -> Result<Shown, String> {
     blocking(app, |app| {
         let account = app.state::<Account>();
+        let Some(user) = signed_in_user(app) else {
+            return Ok(account.view());
+        };
+        // The list goes with the account, so whatever hasn't reached it goes up first.
+        let unsent = || crate::lock(&app.state::<crate::State>()).has_unsent();
+        if unsent() {
+            let uploaded = crate::sync::run(app);
+            // Still signed in (a dead sign-in signs out by itself, keeping a copy) with something
+            // unsent: signing out now would lose it.
+            if signed_in_user(app).as_deref() == Some(user.as_str()) && unsent() {
+                let why = uploaded.err().unwrap_or_default();
+                return Err(format!(
+                    "Couldn't upload your latest changes, so you're still signed in. {why}"
+                )
+                .trim_end()
+                .to_string());
+            }
+        }
         let old = account.state().sign_out(save).map_err(|e| {
             crate::plain(
                 "Couldn't sign out: the Keychain kept the sign-in. Try again.",
@@ -616,6 +648,7 @@ pub async fn sign_out(app: AppHandle) -> Result<Shown, String> {
             )
         })?;
         reset_sync(&account);
+        leave_list(app, &user, true);
         publish(app);
         if let (Some(old), Ok(client)) = (old, account.client()) {
             end_on_server(client, old);
@@ -679,10 +712,10 @@ pub struct Deleted {
     deleted: bool,
 }
 
-/// Deletes the account for good, with everything synced to it, then signs out here. This device keeps
-/// its list, no longer linked to the account. On iPhone, Apple's sheet shows first (closing it
+/// Deletes the account for good, with everything synced to it, then signs out here and takes the
+/// list off this device (it was the account's). On iPhone, Apple's sheet shows first (closing it
 /// cancels; `attempt` names it, as for a sign-in). Other devices signed in to the account are signed
-/// out the next time they renew their sign-in, and keep their own copy.
+/// out the next time they renew their sign-in, and their copy of the list goes too.
 #[tauri::command]
 pub async fn delete_account(app: AppHandle, attempt: String) -> Result<Deleted, String> {
     blocking(app, move |app| delete(app, &attempt)).await
@@ -723,7 +756,7 @@ fn delete(app: &AppHandle, attempt: &str) -> Result<Deleted, String> {
         }
     }
     // The account is gone, so its sessions are too: nothing to end on the server. Signed out before
-    // the list is unlinked, so a sync can't link it back (it checks under the list's lock).
+    // the list goes, so a sync can't link it back (it checks under the list's lock).
     let (signed_out, saved) = account.state().account_deleted(&user, save);
     if let Err(e) = saved {
         eprintln!("friends: couldn't remove the deleted account's sign-in from the Keychain: {e}");
@@ -731,7 +764,7 @@ fn delete(app: &AppHandle, attempt: &str) -> Result<Deleted, String> {
     if signed_out {
         reset_sync(&account);
     }
-    unlink_list(app, &user);
+    leave_list(app, &user, false);
     publish(app);
     Ok(Deleted {
         shown: account.view(),

@@ -257,21 +257,31 @@ impl Data {
         self.sync.owner.as_deref().is_some_and(|o| o != owner)
     }
 
-    /// Account `owner` was deleted: this list stays, but no longer belongs to it. It becomes a list
-    /// that never synced, so signing in to any account later uploads all of it (instead of putting it
-    /// aside as another account's). Deletions waiting to go up are dropped, since nothing is left
-    /// there to delete. Whether the day setting was ever chosen is kept, so it still goes up.
-    /// Returns whether anything changed (a list that last synced with another account stays that
-    /// account's).
-    pub fn forget_account(&mut self, owner: &str) -> bool {
-        if self.sync.owner.as_deref() != Some(owner) {
-            return false;
+    /// Whether this list is account `owner`'s: it last synced with it, or never synced (signing in
+    /// uploads a list made before, so it became that account's).
+    pub fn belongs_to(&self, owner: &str) -> bool {
+        self.sync.owner.as_deref().is_none_or(|o| o == owner)
+    }
+
+    /// Whether leaving the account would lose something: a change that never reached it (or a list
+    /// that never synced at all).
+    pub fn has_unsent(&self) -> bool {
+        if self.sync.owner.is_none() {
+            !self.people.is_empty() || !self.blocked.is_empty()
+        } else {
+            self.has_unsynced()
         }
-        self.sync = SyncState {
-            settings_modified: self.sync.settings_modified,
-            ..SyncState::default()
-        };
-        true
+    }
+
+    /// Leaves the account: once signed in, the list belongs to the account, so signing out (or
+    /// deleting the account) takes it off this device. The people, blocked dates and day setting
+    /// are cleared, and syncing starts over; this device's own settings (notifications) stay.
+    pub fn leave_account(&mut self) {
+        self.people.clear();
+        self.blocked.clear();
+        self.settings.day_toggle = DayToggle::default();
+        self.settings.custom_days = DaySet::default();
+        self.sync = SyncState::default();
     }
 
     /// Whether anything here waits to upload.

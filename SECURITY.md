@@ -35,14 +35,17 @@ days count" setting. It sends them when they change and checks for changes from 
 every few minutes (on iPhone, while the app is open). Deleting something keeps an empty row on the
 server saying it was deleted, so your other devices delete it too. The database's rules let each
 account read and write only its own rows; signed-out requests get nothing. Reminder dates, which
-reminders were sent and the other settings stay on the device. Signing out stops syncing; your
-list stays on the device. If you never sign in, Friendship Reminder sends nothing about you over
+reminders were sent and the other settings stay on the device. Once you sign in, your list belongs
+to your account: signing out uploads anything not sent yet, then takes the list (people, blocked
+dates and the day setting) off the device; signing in again brings it back. If a sign-in ends by
+itself (it expired, say) with changes that never reached the account, they are kept in a copy next
+to the data file (`friends.json.signed-out-<n>`). If you never sign in, Friendship Reminder sends nothing about you over
 the network.
 
 **Delete Account** (in Settings, while signed in) deletes your account for good: the account
 server deletes you from its users, and the database deletes everything synced to your account
-with you. The device you delete from keeps its list, no longer linked to any account; your other
-devices are signed out the next time they renew their sign-in, and keep their own copy. On iPhone,
+with you. Your list is deleted from the device you delete from too; your other devices are signed
+out the next time they renew their sign-in, and delete their copy then. On iPhone,
 Apple's Sign in with Apple sheet asks you to confirm first, and its one-time code lets the account
 server tell Apple to revoke the app's access, so Friendship Reminder leaves the list of apps using
 your Apple ID. (On the Mac you signed in through the browser, so there is no such code; remove the

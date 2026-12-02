@@ -274,8 +274,8 @@ fn sync_once<T: Transport>(
             Err(SyncError::SignedOut)
         }
     };
-    // Asked under the lock, so a deletion that unlinks the list (under the same lock, after
-    // signing out) can't be undone by this sync linking it back.
+    // Asked under the lock, so leaving the account (which clears the list under the same lock, after
+    // the sign-out) can't be undone by this sync uploading into the account again.
     let changes = {
         let mut core = lock(app);
         current()?;

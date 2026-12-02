@@ -160,7 +160,7 @@ pub enum AuthError {
     /// Supabase answered with a server error. A saved session is kept, to try again.
     Server(String),
     /// Supabase says the account itself is gone (deleted, maybe from another device). The session is
-    /// dead too, so the app signs out, and the list is no longer linked to the account.
+    /// dead too, so the app signs out, and the list goes with the account.
     Gone(String),
     /// Deleting the account: Apple's sheet signed in with another Apple ID than the account's, so
     /// nothing was deleted.
@@ -199,7 +199,7 @@ impl std::fmt::Display for AuthError {
                 "The Friendship Reminder account isn't answering right now. Try again later.",
             ),
             AuthError::Gone(_) => f.write_str(
-                "Your Friendship Reminder account was deleted, so you're signed out. Your list stays on this device.",
+                "Your Friendship Reminder account was deleted, so you're signed out.",
             ),
             AuthError::OtherAppleId => f.write_str(
                 "That Apple ID isn't the one this account uses, so nothing was deleted. Try again with the Apple ID you signed in with.",
