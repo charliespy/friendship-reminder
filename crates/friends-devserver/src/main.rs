@@ -203,6 +203,13 @@ impl Dev {
                     Err(e) => Err(serde_json::to_value(e).unwrap_or(Value::Null)),
                 }
             }
+            "read_file" => {
+                let inner = args.get("args").cloned().unwrap_or(Value::Null);
+                match self.app.read_file(inner, self.today()) {
+                    Ok(file) => to_value(file),
+                    Err(e) => Err(serde_json::to_value(e).unwrap_or(Value::Null)),
+                }
+            }
             "get_launch_at_login" => Ok(json!(self.launch_at_login)),
             "set_launch_at_login" => {
                 self.launch_at_login = args.get("on").and_then(Value::as_bool).unwrap_or(false);

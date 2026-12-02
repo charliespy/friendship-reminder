@@ -364,7 +364,8 @@ People's Select (in the header, beside Add person) turns on select mode: checkbo
   Restart button. Settings › General's Updates group says the same, with Check Now and the daily
   check's switch.
 - **Caught up:** a plain group in Label 2, 500, centred, padded 12px.
-- **Empty state:** centred Label 2 text with a 15px 600 title in Label. On People and Today it ends with buttons that start adding someone (a primary Add from Contacts… and an outline Add by name, the header's Add person hidden meanwhile; Add people on iPhone's Today).
+- **Empty state:** centred Label 2 text with a 15px 600 title in Label. On People and Today it ends with buttons that start adding someone (a primary Add from Contacts…, then outline Add by name and Add from a file…, the header's Add person hidden meanwhile; Add people on iPhone's Today).
+- **Adding from a file:** Add person's top row offers Add from Contacts… and Add from a file… side by side (on iPhone, full width under the text). A file's people show in the contact picker's card: "From “friends.csv”" as its heading, how many and what to do in Label 2, a "Names from" pop-up when the file has more than one column of names, Tick all or Untick all at the right over the list, then the same rows (a tick, the disc, the name with "Last in touch Thu, Oct 1" under it in Label 2 when the file gives it, how often), a footer line saying which columns were used, and Cancel and Add. A file that can't be used shows why, centred, with Choose another file….
 - **First-run guide:** one page at a time, centred in the window (on iPhone, from the top, with full-width buttons at the bottom as in iOS's setup pages). Two 6px dots on top mark the welcome and Contacts pages, the current one in Label; "You're set", shown only after people were added, has none. The welcome's "how it works" and the Contacts page's promises are rows of a line symbol in a 36px accent-tint rounded square, a 600 line and a Label 2 line under it. The line about the next system question sits just above the buttons, in Label 2.
 
 ### iPhone
@@ -382,7 +383,7 @@ The same tokens and components, at iOS 26's sizes and shapes (`:root.phone-app` 
 - **Done's question:** an iOS action sheet at the bottom: the question in small grey type on top of one rounded group of answers in accent text, and a separate bold Cancel under it.
 - **Day buttons:** 38px circles spread across the row under Custom days' text.
 - **Tab bar:** a capsule of glass floating over the page, inset 16px from the sides and 12px (or the home indicator's room) from the bottom, 62px tall. Four tabs (Today, People, Blocked, Settings), 24px line symbols and 10px 500 labels in Label; the selected one in the accent, in a faint grey capsule lens (`--lens`, grey at 7%; white at 9% in dark mode). Today carries an accent badge with the number due. Blocked is a calendar with a "no" badge at its corner, unlike Today's calendar with a tick.
-- **Contact picker:** the list scrolls with the page while Cancel (or Skip) and Add stay at the bottom of the screen, over the tab bar.
+- **Contact picker** (and a file's people): the list scrolls with the page while Cancel (or Skip) and Add stay at the bottom of the screen, over the tab bar.
 
 ## Do's and Don'ts
 

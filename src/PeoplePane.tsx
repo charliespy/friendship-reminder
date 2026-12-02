@@ -6,6 +6,7 @@ import { GoneNotice } from "./components/GoneNotice";
 import { UndoProvider } from "./components/UndoBar";
 import { WhenLine } from "./components/WhenLine";
 import { ContactPicker, matches } from "./ContactPicker";
+import { FileButton, FileImport } from "./FileImport";
 import { DoneButton } from "./DoneButton";
 import { FREQUENCIES, frequencyLabel } from "./format";
 import type { Shown } from "./useShowRequest";
@@ -33,6 +34,7 @@ function PersonForm({
   onSubmit,
   onCancel,
   onImport,
+  onFile,
   onDelete,
 }: {
   initial: Draft;
@@ -48,6 +50,8 @@ function PersonForm({
   onCancel: () => void;
   /** Add person only: offers picking people from Contacts instead of typing. */
   onImport?: () => void;
+  /** Add person only: offers adding the people in a file (a spreadsheet), the one picked. */
+  onFile?: (file: File) => void;
   /** Edit only: deletes the person, after asking. */
   onDelete?: () => Promise<unknown>;
 }) {
@@ -104,10 +108,17 @@ function PersonForm({
       )}
       {onImport && (
         <div className="import-row">
-          <span className="choice-text">Add one or more people from your contacts.</span>
-          <button type="button" className="btn btn-outline btn-sm" onClick={onImport}>
-            Add from Contacts…
-          </button>
+          <span className="choice-text">Add several people at once, from your contacts or a spreadsheet.</span>
+          <span className="import-buttons">
+            <button type="button" className="btn btn-outline btn-sm" onClick={onImport}>
+              Add from Contacts…
+            </button>
+            {onFile && (
+              <FileButton className="btn btn-outline btn-sm" onFile={onFile}>
+                Add from a file…
+              </FileButton>
+            )}
+          </span>
         </div>
       )}
       <div className="form-row person-fields">
@@ -311,6 +322,12 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
   // The picker in place of the form: from Add person's "Add from Contacts" (Cancel goes back to
   // the form), or straight from the empty list's "Add from Contacts" (Cancel goes back to the list).
   const [importing, setImporting] = useState<false | "fromForm" | "direct">(false);
+  // A file's people in place of the form: from Add person's "Add from a file…" (Cancel goes back to
+  // the form), or from the empty list's (Cancel goes back to the list).
+  // Counted, so picking the same file again (after an error) reads it again.
+  const [fromFile, setFromFile] = useState<{ file: File; back: "form" | "list"; pick: number } | null>(null);
+  const picks = useRef(0);
+  const openFile = (file: File, back: "form" | "list") => setFromFile({ file, back, pick: ++picks.current });
   const [editing, setEditing] = useState<number | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -403,6 +420,7 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
   const startAdding = (picker: false | "direct") => {
     setAdding(true);
     setImporting(picker);
+    setFromFile(null);
     setEditing(null);
     setSelectMode(false);
   };
@@ -427,7 +445,13 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
   const closeImport = () => {
     returnFocus.current = "add";
     setImporting(false);
+    setFromFile(null);
     setAdding(false);
+  };
+  // The empty list's "Add from a file…": the file's people, with Cancel back to the list.
+  const addFromFile = (file: File) => {
+    startAdding(false);
+    openFile(file, "list");
   };
   // Re-renders the pane when a Done or a delete from the edit form finishes, so the effect below runs
   // (the new view may have come first and changed nothing since).
@@ -596,7 +620,20 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
       </header>
 
       {adding &&
-        (importing ? (
+        (fromFile ? (
+          <div className="form-card-spacing">
+            <FileImport
+              // A new file starts afresh.
+              key={fromFile.pick}
+              file={fromFile.file}
+              today={view.today}
+              listed={view.people.length}
+              onClose={fromFile.back === "list" ? closeImport : () => setFromFile(null)}
+              onAdded={closeImport}
+              onPickAnother={(file) => openFile(file, fromFile.back)}
+            />
+          </div>
+        ) : importing ? (
           <div className="form-card-spacing">
             <ContactPicker
               closeLabel="Cancel"
@@ -613,6 +650,7 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
             onSubmit={(d) => api.addPerson(d)}
             onCancel={() => ((returnFocus.current = "add"), setAdding(false))}
             onImport={() => setImporting("fromForm")}
+            onFile={(file) => openFile(file, "form")}
           />
         ))}
 
@@ -649,6 +687,9 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
               <button type="button" className="btn btn-outline" onClick={() => startAdding(false)}>
                 Add by name
               </button>
+              <FileButton className="btn btn-outline" onFile={addFromFile}>
+                Add from a file…
+              </FileButton>
             </span>
           </div>
         )

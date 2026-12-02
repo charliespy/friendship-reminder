@@ -69,6 +69,12 @@ photos. For each person you add, it keeps:
   person (the app registers this kind of link for that). It's the only change the app makes to your contacts,
   and only on the cards of people you add; you can delete it from the card at any time.
 
+### Files you add people from
+
+Add person › Add from a file reads the file you pick (a spreadsheet or a list of names) on your Mac
+or iPhone, to show who's in it. The file never leaves the device, and the app keeps nothing from it
+but the names, how often and the last time in touch of the people you add, like any you type in.
+
 ## Supported versions
 
 Only the latest release gets fixes.

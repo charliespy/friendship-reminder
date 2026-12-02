@@ -2,8 +2,8 @@
 
 A small macOS menu bar app, and an iPhone app, that remind you to stay in touch with people.
 
-Add the people you want to see, say how often (every month, three months, six months or
-year), and Friendship Reminder picks a day to aim for and reminds you before it. It skips the dates you've
+Add the people you want to see (one at a time, from Contacts, or from a spreadsheet), say how often
+(every month, three months, six months or year), and Friendship Reminder picks a day to aim for and reminds you before it. It skips the dates you've
 blocked (trips, busy weeks), can aim only for weekends or only for weekdays, and if a day to
 aim for goes by without you reaching out, it keeps them on your list and aims for the next good
 days.

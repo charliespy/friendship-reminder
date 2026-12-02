@@ -61,8 +61,9 @@ pub struct Person {
     pub contact: Option<String>,
 }
 
-/// Someone to add in a batch (from Contacts): their name, this device's id for their card, and how
-/// often to be in touch with them.
+/// Someone to add in a batch (from Contacts, or from a file): their name, this device's id for their
+/// card, how often to be in touch with them, and (from a file) the last time in touch, when it
+/// isn't the batch's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewPerson {
@@ -70,6 +71,8 @@ pub struct NewPerson {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contact: Option<String>,
     pub frequency_days: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_connected: Option<NaiveDate>,
 }
 
 /// The first-run guide, on this device: which steps are behind you. Each is done once, by doing it
@@ -598,8 +601,8 @@ impl Data {
         Ok(id)
     }
 
-    /// Adds several people at once (from Contacts), each with their own frequency, all with the
-    /// same last time in touch. Someone whose card is already in the list (or twice in the batch) is left out. When any
+    /// Adds several people at once (from Contacts or a file), each with their own frequency, and
+    /// with the same last time in touch unless their own is given. Someone whose card is already in the list (or twice in the batch) is left out. When any
     /// name can't be used, nobody is added. Returns the ids of the people added.
     pub fn add_people(
         &mut self,
@@ -612,6 +615,9 @@ impl Data {
         }
         for p in people {
             check_frequency(p.frequency_days)?;
+            if let Some(own) = p.last_connected {
+                check_last_connected(own, today, Field::LastConnected)?;
+            }
         }
         check_last_connected(last_connected, today, Field::LastConnected)?;
         let names = people
@@ -630,7 +636,12 @@ impl Data {
             if listed {
                 continue;
             }
-            let id = self.add_person(&name, p.frequency_days, last_connected, today)?;
+            let id = self.add_person(
+                &name,
+                p.frequency_days,
+                p.last_connected.unwrap_or(last_connected),
+                today,
+            )?;
             if let Some(person) = self.people.last_mut() {
                 person.contact = p.contact.clone();
             }
