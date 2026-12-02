@@ -87,22 +87,23 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
   // The pointer is on the line (a finger lifted has left it).
   const pointerOn = useRef(false);
+  // Let go of the line, the pointer's hold too: for when it goes, or is taken away, with no leave.
+  const letGo = useCallback(() => {
+    pointerOn.current = false;
+    setHeld(false);
+  }, []);
 
   const offerUndo = useCallback((o: UndoOffer & { token: number }) => {
     setOffer({ ...o, key: ++seq.current });
     setError(null);
     setRefused(false);
     // A line taken away with focus or the pointer on it gets no blur or leave: start the new one free.
-    setHeld(false);
-  }, []);
+    letGo();
+  }, [letGo]);
 
   // A window that goes away (the menu bar list hiding) gets no pointer-leave or blur for the line:
   // let go of it then, so it can't stay up until the window comes back.
   useEffect(() => {
-    const letGo = () => {
-      pointerOn.current = false;
-      setHeld(false);
-    };
     const onHide = () => document.visibilityState === "hidden" && letGo();
     window.addEventListener("blur", letGo);
     document.addEventListener("visibilitychange", onHide);
@@ -110,13 +111,16 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("blur", letGo);
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, []);
+  }, [letGo]);
 
   useEffect(() => {
     if (!offer || held || busy) return;
-    const timer = setTimeout(() => setOffer(null), UNDO_MS);
+    const timer = setTimeout(() => {
+      setOffer(null);
+      letGo();
+    }, UNDO_MS);
     return () => clearTimeout(timer);
-  }, [offer, held, busy]);
+  }, [offer, held, busy, letGo]);
 
   const undo = async () => {
     if (!offer) return;
@@ -129,17 +133,20 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       await api.undo(offer.token);
       // Only this offer's line goes: a change made while the undo ran keeps its own.
       setOffer((o) => (o?.key === taken ? null : o));
-      setHeld(false);
+      letGo();
       const scope = bar.current?.parentElement;
       if (hadFocus && offer.focus && scope) focusWhenShown(offer.focus, scope);
     } catch (e) {
       if (seq.current === taken) {
         setError(errorMessage(e));
         // A save that failed can be tried again; anything else can't.
-        setRefused(errorKind(e) !== "storage");
-        // A button switched off keeps focus without a blur: let go of that, so the line can go. A
-        // pointer still on the line keeps it while the reason is read, until it leaves.
-        setHeld(pointerOn.current);
+        const retry = errorKind(e) === "storage";
+        setRefused(!retry);
+        // A pointer still on the line keeps it while the reason is read, until it leaves. Focus keeps
+        // it only on a button that can be pressed again: one switched off keeps focus without a blur,
+        // so the line could never go.
+        const focused = bar.current?.contains(document.activeElement) ?? false;
+        setHeld(pointerOn.current || (retry && focused));
       }
     } finally {
       setBusy(false);

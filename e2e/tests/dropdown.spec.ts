@@ -65,7 +65,7 @@ test("an Undo that's refused shows the whole reason", async ({ page, request }) 
     clientWidth: el.clientWidth,
   }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-  await expect(page.getByText("Edit Maya Chen instead.", { exact: false })).toBeInViewport();
+  await expect(message).toBeInViewport({ ratio: 1 });
   // With the pointer still on it, the line waits while the reason is read.
   await page.waitForTimeout(UNDO_MS + 1000);
   await expect(message).toBeVisible();
