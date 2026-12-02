@@ -69,8 +69,10 @@ pub struct PersonView {
     pub suggested_earlier: Option<NaiveDate>,
     /// Today is the day suggested, so Done's "Today" answer says so.
     pub suggested_today: bool,
-    /// The earliest day Done takes (see `Person::earliest_done`).
-    pub earliest_done: NaiveDate,
+    /// The earliest day Done's "Another day" offers: the day after the last time in touch (see
+    /// `Person::earliest_done`), since Done on that day again changes nothing. Only used when
+    /// `another_day` is set.
+    pub first_another_day: NaiveDate,
     /// The day Done's "Another day" starts on: the day suggested when it went by, else yesterday
     /// (today has its own answer), always after the last time in touch (Done on that day again
     /// changes nothing). Left out when there's no such day (in touch yesterday or today).
@@ -398,23 +400,21 @@ impl App {
             .map(|(p, suggested)| {
                 let suggested_earlier = suggested.filter(|d| *d < today);
                 let earliest_done = p.earliest_done(today);
+                // A day that changes something: after the last time in touch (Done on that day
+                // again does nothing), and before today (it has its own answer).
+                let first_another_day = earliest_done.succ_opt().unwrap_or(earliest_done);
                 let yesterday = today.pred_opt().unwrap_or(today);
                 PersonView {
                     person: p.clone(),
                     due: p.is_due(today),
                     suggested_earlier,
                     suggested_today: suggested == Some(today),
-                    earliest_done,
-                    another_day: {
-                        // A day that changes something: after the last time in touch (Done on
-                        // that day again does nothing), and before today (it has its own answer).
-                        let first = earliest_done.succ_opt().unwrap_or(earliest_done);
-                        (first <= yesterday).then(|| {
-                            suggested_earlier
-                                .unwrap_or(yesterday)
-                                .clamp(first, yesterday)
-                        })
-                    },
+                    first_another_day,
+                    another_day: (first_another_day <= yesterday).then(|| {
+                        suggested_earlier
+                            .unwrap_or(yesterday)
+                            .clamp(first_another_day, yesterday)
+                    }),
                 }
             })
             .collect();

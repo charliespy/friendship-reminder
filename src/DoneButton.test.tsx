@@ -25,7 +25,7 @@ function person(p: Partial<Person> = {}): Person {
     due: true,
     suggestedEarlier: null,
     suggestedToday: false,
-    earliestDone: "2026-10-20",
+    firstAnotherDay: "2026-10-21",
     anotherDay: "2026-11-24",
     ...p,
   };
@@ -84,7 +84,7 @@ describe("DoneButton", () => {
     await click(d.getByRole("button", { name: /^Another day/ }));
     const field = d.getByLabelText("Another day") as HTMLInputElement;
     expect(field.max).toBe(TODAY);
-    expect(field.min).toBe("2026-10-20");
+    expect(field.min).toBe("2026-10-21"); // the day after the last time in touch
     fireEvent.change(field, { target: { value: "2026-11-22" } });
     await click(d.getByRole("button", { name: "Done" }));
     expect(markDone).toHaveBeenCalledWith(7, "2026-11-22");
@@ -113,10 +113,13 @@ describe("DoneButton", () => {
     expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
   });
 
-  it("offers days from the earliest one the app takes", async () => {
-    const d = await ask(person({ lastConnected: "2026-11-26", earliestDone: TODAY }));
+  it("offers days from the day after the last time in touch, up to today", async () => {
+    const d = await ask(person({ lastConnected: "2026-11-01", firstAnotherDay: "2026-11-02" }));
     await click(d.getByRole("button", { name: /^Another day/ }));
-    expect((d.getByLabelText("Another day") as HTMLInputElement).min).toBe(TODAY);
+    const field = d.getByLabelText("Another day") as HTMLInputElement;
+    // Done on Nov 1 again would change nothing, so the first day offered is the core's.
+    expect(field.min).toBe("2026-11-02");
+    expect(field.max).toBe(TODAY);
   });
 
   it("closes an unanswered question when the window hides", async () => {
@@ -139,7 +142,7 @@ describe("DoneButton", () => {
   });
 
   it("leaves out Another day when today is the only day to pick", async () => {
-    const d = await ask(person({ lastConnected: TODAY, earliestDone: TODAY, anotherDay: null }));
+    const d = await ask(person({ lastConnected: TODAY, firstAnotherDay: "2026-11-26", anotherDay: null }));
     expect(d.queryByRole("button", { name: /^Another day/ })).toBeNull();
     expect(d.getByRole("button", { name: /^Today/ })).toBeTruthy();
   });

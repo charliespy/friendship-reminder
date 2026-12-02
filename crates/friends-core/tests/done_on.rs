@@ -418,3 +418,32 @@ fn done_s_another_day_starts_on_the_day_suggested_else_yesterday_and_is_left_out
     assert_eq!(another("Cy"), serde_json::Value::Null);
     assert_eq!(another("Di"), serde_json::Value::Null);
 }
+
+#[test]
+fn done_s_another_day_offers_days_from_the_day_after_the_last_time_in_touch() {
+    let dir = std::env::temp_dir().join(format!("friends-first-day-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = App::open(Store::new(dir.join("friends.json"))).unwrap();
+    // Wednesday Dec 2, 2026; last in touch Nov 1.
+    let today = date(2026, 12, 2);
+    let view = app
+        .call(
+            "add_person",
+            json!({"name": "Ana", "frequencyDays": 30, "lastConnected": "2026-11-01"}),
+            today,
+        )
+        .unwrap();
+    let json = serde_json::to_value(&view).unwrap();
+    let ana = &json["people"][0];
+    // Done on Nov 1 again would change nothing, so the picker starts on Nov 2.
+    assert_eq!(ana["firstAnotherDay"], "2026-11-02");
+    // Done on that first day does change something.
+    let id = ana["id"].clone();
+    let after = app
+        .call("mark_done", json!({"id": id, "on": "2026-11-02"}), today)
+        .unwrap();
+    let after = serde_json::to_value(&after).unwrap();
+    assert_eq!(after["people"][0]["lastConnected"], "2026-11-02");
+    let _ = std::fs::remove_dir_all(&dir);
+}
