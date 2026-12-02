@@ -274,6 +274,8 @@ test("Done asks when you were in touch: the missed day, or another day from the 
   await answerDone(page, "Another day");
   const day = page.getByRole("dialog").getByLabel("Another day");
   await expect(day).toHaveAttribute("max", TODAY);
+  // Jonah was last in touch Aug 1: Done on that day again would change nothing, so it can't be picked.
+  await expect(day).toHaveAttribute("min", "2026-08-02");
   await day.fill("2026-11-16");
   await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Edit Jonah Okafor" }).click();

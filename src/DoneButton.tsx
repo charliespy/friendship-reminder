@@ -165,7 +165,7 @@ export function DoneButton({
                       className="input"
                       type="date"
                       value={day}
-                      min={person.earliestDone}
+                      min={person.firstAnotherDay}
                       max={today}
                       required
                       autoFocus

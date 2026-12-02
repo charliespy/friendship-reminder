@@ -28,8 +28,11 @@ export interface Person {
   suggestedEarlier: IsoDate | null;
   /** Today is the day suggested. */
   suggestedToday: boolean;
-  /** The earliest day Done takes. */
-  earliestDone: IsoDate;
+  /**
+   * The earliest day Done's "Another day" offers: the day after the last time in touch, since Done
+   * on that day again changes nothing.
+   */
+  firstAnotherDay: IsoDate;
   /**
    * The day Done's "Another day" starts on: the day suggested when it went by, else yesterday. Null
    * when today is the only day Done takes (in touch today already).
