@@ -25,7 +25,7 @@ function person(p: Partial<Person>): Person {
   return {
     suggestedEarlier: null,
     suggestedToday: false,
-    firstAnotherDay: "2026-01-02",
+    firstAnotherDay: "2026-01-01",
     anotherDay: "2026-01-01",
     id: 1,
     name: "Maya Chen",
