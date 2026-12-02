@@ -1,5 +1,6 @@
 // Friendship Reminder's sheets from Apple on iPhone:
-// - Sign in with Apple (ASAuthorizationController), which hands the Rust side Apple's identity token.
+// - Sign in with Apple (ASAuthorizationController), which hands the Rust side Apple's identity token
+//   and one-time code.
 // - Sharing more contacts, for someone who shared only some with the app: opens the app's page in
 //   iOS Settings and answers once the user is back (Rust works out who was shared meanwhile).
 //   (Apple's own sheet for this, contactAccessPicker, opens blank on iPhones from iOS 26 on:
@@ -52,7 +53,10 @@ class AppleSignIn: NSObject, ASAuthorizationControllerDelegate,
       invoke.reject("Apple didn't hand back a sign-in.")
       return
     }
-    invoke.resolve(["idToken": token])
+    // The one-time code too: deleting the account trades it with Apple to tell Apple to forget
+    // the app.
+    let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+    invoke.resolve(["idToken": token, "code": code ?? NSNull()])
   }
 
   func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {

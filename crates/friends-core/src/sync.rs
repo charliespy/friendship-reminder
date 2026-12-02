@@ -257,6 +257,23 @@ impl Data {
         self.sync.owner.as_deref().is_some_and(|o| o != owner)
     }
 
+    /// Account `owner` was deleted: this list stays, but no longer belongs to it. It becomes a list
+    /// that never synced, so signing in to any account later uploads all of it (instead of putting it
+    /// aside as another account's). Deletions waiting to go up are dropped, since nothing is left
+    /// there to delete. Whether the day setting was ever chosen is kept, so it still goes up.
+    /// Returns whether anything changed (a list that last synced with another account stays that
+    /// account's).
+    pub fn forget_account(&mut self, owner: &str) -> bool {
+        if self.sync.owner.as_deref() != Some(owner) {
+            return false;
+        }
+        self.sync = SyncState {
+            settings_modified: self.sync.settings_modified,
+            ..SyncState::default()
+        };
+        true
+    }
+
     /// Whether anything here waits to upload.
     pub fn has_unsynced(&self) -> bool {
         self.sync.owner.is_some()

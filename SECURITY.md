@@ -39,6 +39,17 @@ reminders were sent and the other settings stay on the device. Signing out stops
 list stays on the device. If you never sign in, Friendship Reminder sends nothing about you over
 the network.
 
+**Delete Account** (in Settings, while signed in) deletes your account for good: the account
+server deletes you from its users, and the database deletes everything synced to your account
+with you. The device you delete from keeps its list, no longer linked to any account; your other
+devices are signed out the next time they renew their sign-in, and keep their own copy. On iPhone,
+Apple's Sign in with Apple sheet asks you to confirm first, and its one-time code lets the account
+server tell Apple to revoke the app's access, so Friendship Reminder leaves the list of apps using
+your Apple ID. (On the Mac you signed in through the browser, so there is no such code; remove the
+app in your Apple ID settings under Sign in with Apple if you like.) The deletion runs in the
+account server's `delete-account` function (`supabase/functions/`), which holds the keys it needs;
+the app sends only your sign-in and Apple's code.
+
 ### Updates (Mac)
 
 The Mac app looks for a new version of itself a moment after it opens and then once a day, unless

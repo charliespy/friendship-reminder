@@ -313,3 +313,46 @@ fn on_iphone_a_sign_in_waits_its_turn_while_apples_sheet_is_up() {
         Started::Waiting { replaced: None }
     );
 }
+
+#[test]
+fn a_deleted_account_signs_out_even_if_the_keychain_holds_on() {
+    let keychain = Keychain::default();
+    let mut state = AccountState::default();
+    state.signed_in(session("a"), keychain.save()).1.unwrap();
+    let before = state.generation();
+    let broken = Keychain {
+        broken: true,
+        ..Keychain::default()
+    };
+    // The session is dead either way: the next launch finds it dead and removes it.
+    let (signed_out, saved) = state.account_deleted("user-1", broken.save());
+    assert!(signed_out);
+    assert!(saved.is_err());
+    assert_eq!(state.session(), None);
+    assert_eq!(state.view(), AccountView::SignedOut { warning: None });
+    assert!(state.generation() > before);
+
+    state.signed_in(session("b"), keychain.save()).1.unwrap();
+    assert_eq!(
+        state.account_deleted("user-1", keychain.save()),
+        (true, Ok(()))
+    );
+    assert_eq!(*keychain.held.borrow(), None);
+}
+
+#[test]
+fn another_account_signed_in_during_a_deletion_stays() {
+    let keychain = Keychain::default();
+    let mut state = AccountState::default();
+    let other = Session {
+        user_id: "user-2".into(),
+        ..session("b")
+    };
+    state.signed_in(other.clone(), keychain.save()).1.unwrap();
+    assert_eq!(
+        state.account_deleted("user-1", keychain.save()),
+        (false, Ok(()))
+    );
+    assert_eq!(state.session(), Some(&other));
+    assert_eq!(*keychain.held.borrow(), Some(other));
+}

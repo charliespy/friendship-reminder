@@ -778,6 +778,17 @@ impl App {
         Ok(changes)
     }
 
+    /// Account `owner` was deleted: the list stays here, no longer linked to it (see
+    /// [`Data::forget_account`]). Saved.
+    pub fn forget_account(&mut self, owner: &str) -> io::Result<()> {
+        if self.data.sync.owner.as_deref() != Some(owner) {
+            return Ok(());
+        }
+        let before = self.data.clone();
+        self.data.forget_account(owner);
+        self.save_or_undo(before)
+    }
+
     /// The account took `sent` (see [`Data::sync_pushed`]).
     pub fn sync_pushed(&mut self, sent: &Changes) -> io::Result<()> {
         let before = self.data.clone();

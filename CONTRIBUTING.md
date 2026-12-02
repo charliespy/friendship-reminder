@@ -26,7 +26,8 @@ npm run dev:web        # the UI in a browser, against a scratch data file
 - `crates/friends-sync/`: syncing the list with the Friendship Reminder account: the requests that upload
   and download it (Supabase's REST API). Plain Rust, tested without a network.
 - `supabase/migrations/`: the account's database tables and their privacy rules (each account
-  sees only its own rows).
+  sees only its own rows). `supabase/functions/delete-account/`: the Edge Function that deletes an
+  account (and tells Apple), tested with `npm run check:functions` (Deno).
 - `src-tauri/`: the shell. `src/desktop.rs` is the Mac's (menu bar icon, windows, notifications,
   open at login), `src/mobile.rs` the iPhone's (booking reminders ahead with iOS), and the rest is
   shared: the account (browser sign-in on the Mac, Apple's sign-in sheet on iPhone from

@@ -230,6 +230,14 @@ impl Dev {
                 self.signed_in = false;
                 Ok(self.account())
             }
+            // As the app does once the account server deleted the account (and, on iPhone,
+            // Apple's sheet confirmed it): signed out, with the list kept.
+            "delete_account" => {
+                self.signed_in = false;
+                let mut answer = self.account();
+                answer["deleted"] = json!(true);
+                Ok(answer)
+            }
             "list_contacts" => {
                 let ask = args.get("ask").and_then(Value::as_bool).unwrap_or(false);
                 let mut just_shared_some = false;

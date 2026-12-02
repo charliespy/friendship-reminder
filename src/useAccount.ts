@@ -62,5 +62,30 @@ export function useAccount() {
 
   const signOut = () => run(api.signOut);
 
-  return { account, loadError, cancelError, attempt, busy: action.busy, error: action.error, signIn, cancel, signOut };
+  // Set once a deletion went through, so the section can say so; a new sign-in clears it.
+  const [deleted, setDeleted] = useState(false);
+  if (deleted && account?.status === "signedIn") setDeleted(false);
+
+  /** Deletes the account. On iPhone Apple's sheet shows first; closing it leaves everything as it was. */
+  const deleteAccount = () =>
+    run(async () => {
+      const a = await api.deleteAccount(crypto.randomUUID());
+      // Closing Apple's sheet, or a sign-out meanwhile, deletes nothing.
+      if (a.deleted) setDeleted(true);
+      return a;
+    });
+
+  return {
+    account,
+    loadError,
+    cancelError,
+    attempt,
+    busy: action.busy,
+    error: action.error,
+    deleted,
+    signIn,
+    cancel,
+    signOut,
+    deleteAccount,
+  };
 }

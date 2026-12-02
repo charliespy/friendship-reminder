@@ -6,6 +6,7 @@ const getAccount = vi.fn<() => Promise<Account>>();
 const signInWithApple = vi.fn<(attempt: string) => Promise<Account>>();
 const signOut = vi.fn<() => Promise<Account>>();
 const cancelSignIn = vi.fn<(attempt: string) => Promise<Account>>();
+const deleteAccount = vi.fn<(attempt: string) => Promise<Account & { deleted: boolean }>>();
 let pushAccount: (a: Account) => void = () => {};
 
 vi.mock("./api", async (orig) => ({
@@ -15,6 +16,7 @@ vi.mock("./api", async (orig) => ({
     signInWithApple: (attempt: string) => signInWithApple(attempt),
     signOut: () => signOut(),
     cancelSignIn: (attempt: string) => cancelSignIn(attempt),
+    deleteAccount: (attempt: string) => deleteAccount(attempt),
     onAccountChanged: (f: (a: Account) => void) => {
       pushAccount = f;
       return Promise.resolve(() => {});
@@ -37,6 +39,7 @@ beforeEach(() => {
   signInWithApple.mockReset();
   cancelSignIn.mockReset();
   signOut.mockReset();
+  deleteAccount.mockReset();
 });
 afterEach(cleanup);
 
@@ -223,5 +226,96 @@ describe("AccountSection", () => {
     expect(screen.getByTestId("sync-status").textContent).toBe("Syncing your list with your account…");
     act(() => pushAccount({ status: "signedOut", warning: null }));
     expect(screen.queryByTestId("sync-status")).toBeNull();
+  });
+
+  describe("Delete Account", () => {
+    const SIGNED_IN: Account = { status: "signedIn", email: "ana@example.com", warning: null };
+    const button = (name: string) => screen.getByRole("button", { name });
+    const click = (name: string) => act(async () => fireEvent.click(button(name)));
+
+    it("asks first, saying what is deleted and what stays, then deletes", async () => {
+      await open(SIGNED_IN);
+      expect(button("Delete Account…").className).toContain("btn-destructive");
+      button("Delete Account…").focus();
+      await click("Delete Account…");
+      const question = screen.getByRole("group", { name: /Delete your account\?/ });
+      expect(question.textContent).toContain("deleted for good");
+      expect(question.textContent).toContain("This Mac keeps its list, unsynced.");
+      expect(question.textContent).toContain("other devices are signed out");
+      expect(question.textContent).not.toContain("Apple asks");
+      expect(button("Delete Account").className).toContain("btn-danger");
+      expect(document.activeElement).toBe(button("Cancel"));
+      deleteAccount.mockResolvedValue({ status: "signedOut", warning: null, deleted: true });
+      await click("Delete Account");
+      expect(deleteAccount).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("status").textContent).toBe("Your account was deleted. Your list stays on this Mac.");
+      expect(screen.getByRole("button", { name: /Sign in with Apple/ })).toBeTruthy();
+      // Signing in again clears the note.
+      act(() => pushAccount(SIGNED_IN));
+      act(() => pushAccount({ status: "signedOut", warning: null }));
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("Cancel deletes nothing", async () => {
+      await open(SIGNED_IN);
+      await click("Delete Account…");
+      await click("Cancel");
+      expect(deleteAccount).not.toHaveBeenCalled();
+      expect(screen.getByText("Signed in with Apple")).toBeTruthy();
+      expect(button("Delete Account…")).toBeTruthy();
+    });
+
+    it("on iPhone, says Apple will ask to confirm", async () => {
+      getAccount.mockResolvedValue(SIGNED_IN);
+      render(<AccountSection phone />);
+      await act(async () => {});
+      await click("Delete Account…");
+      const question = screen.getByRole("group", { name: /Delete your account\?/ });
+      expect(question.textContent).toContain("This iPhone keeps its list");
+      expect(question.textContent).toContain("Apple asks you to confirm it's you.");
+    });
+
+    it("closing Apple's sheet leaves the account as it was", async () => {
+      await open(SIGNED_IN);
+      await click("Delete Account…");
+      deleteAccount.mockResolvedValue({ ...SIGNED_IN, deleted: false });
+      await click("Delete Account");
+      expect(screen.getByText("Signed in with Apple")).toBeTruthy();
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("doesn't say deleted when a sign-out meanwhile left nothing to delete", async () => {
+      await open(SIGNED_IN);
+      await click("Delete Account…");
+      deleteAccount.mockResolvedValue({ status: "signedOut", warning: null, deleted: false });
+      await click("Delete Account");
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.getByRole("button", { name: /Sign in with Apple/ })).toBeTruthy();
+    });
+
+    it("shows why a deletion failed and stays signed in", async () => {
+      await open(SIGNED_IN);
+      await click("Delete Account…");
+      deleteAccount.mockRejectedValue(
+        "Couldn't reach the Friendship Reminder account. Check your internet connection.",
+      );
+      await click("Delete Account");
+      expect(screen.getByRole("alert").textContent).toMatch(/Couldn't reach/);
+      expect(screen.getByText("Signed in with Apple")).toBeTruthy();
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("turns its buttons off while deleting", async () => {
+      await open(SIGNED_IN);
+      await click("Delete Account…");
+      let finish: (a: Account & { deleted: boolean }) => void = () => {};
+      deleteAccount.mockReturnValue(new Promise((r) => (finish = r)));
+      await click("Delete Account");
+      expect((button("Delete Account") as HTMLButtonElement).disabled).toBe(true);
+      expect((button("Cancel") as HTMLButtonElement).disabled).toBe(true);
+      await act(async () => finish({ status: "signedOut", warning: null, deleted: true }));
+      expect(screen.getByRole("status")).toBeTruthy();
+    });
   });
 });

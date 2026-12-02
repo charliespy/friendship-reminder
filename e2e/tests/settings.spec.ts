@@ -128,6 +128,49 @@ test("signing in with Apple shows the account, and signing out clears it", async
   await expect(page.getByRole("button", { name: /Sign in with Apple/ })).toBeEnabled();
 });
 
+test("deleting the account asks first, then signs out and keeps the list", async ({ page, request }) => {
+  await seed(request, { people: [ANA] });
+  await openPreferences(page, "General");
+  await page.getByRole("button", { name: /Sign in with Apple/ }).click();
+  await expect(page.getByText("Signed in with Apple")).toBeVisible();
+
+  // Cancel deletes nothing.
+  await page.getByRole("button", { name: "Delete Account…" }).click();
+  const question = page.getByRole("group", { name: /Delete your account\?/ });
+  await expect(question).toContainText("This Mac keeps its list, unsynced.");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Signed in with Apple")).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete Account…" }).click();
+  await page.getByRole("button", { name: "Delete Account", exact: true }).click();
+  await expect(page.getByText("Your account was deleted. Your list stays on this Mac.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Sign in with Apple/ })).toBeEnabled();
+  await page.getByRole("tab", { name: "People" }).click();
+  await expect(page.getByText("Ana Torres")).toBeVisible();
+});
+
+test("a deletion that fails says why and stays signed in", async ({ page, request }) => {
+  await page.route("**/__friends/invoke", async (route) => {
+    const args = route.request().postDataJSON() as { cmd?: string } | null;
+    if (args?.cmd === "delete_account")
+      await route.fulfill({
+        status: 500,
+        json: "Couldn't reach the Friendship Reminder account. Check your internet connection.",
+      });
+    else await route.continue();
+  });
+  await seed(request);
+  await openPreferences(page, "General");
+  await page.getByRole("button", { name: /Sign in with Apple/ }).click();
+  await page.getByRole("button", { name: "Delete Account…" }).click();
+  await page.getByRole("button", { name: "Delete Account", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Couldn't reach the Friendship Reminder account. Check your internet connection.",
+  );
+  await expect(page.getByText("Signed in with Apple")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete Account…" })).toBeEnabled();
+});
+
 test("when the account's buttons swap, focus goes to the one that took the pressed one's place", async ({
   page,
   request,

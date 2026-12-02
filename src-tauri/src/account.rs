@@ -21,8 +21,8 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use friends_account::{
-    AccountState, AccountView, Attempts, AuthError, Client, Config, HttpTransport, Restore,
-    Session, Started,
+    AccountState, AccountView, Attempts, AuthError, Client, Config, Deletion, HttpTransport,
+    Restore, Session, Started,
 };
 #[cfg(target_os = "macos")]
 use friends_account::{Callback, Pkce};
@@ -61,6 +61,9 @@ pub struct Account {
     waiting: Mutex<Waiting>,
     /// How syncing is going, for the Account section.
     sync: Mutex<SyncView>,
+    /// Held while renewing the session, so two renewals (the sync thread's and a deletion's) never
+    /// send the same refresh token: the second waits and then finds the session fresh.
+    renewing: Mutex<()>,
 }
 
 /// What the Account section shows: the account, and how syncing is going while signed in.
@@ -78,6 +81,7 @@ impl Account {
             state: Mutex::new(AccountState::default()),
             waiting: Mutex::new(Waiting::default()),
             sync: Mutex::new(SyncView::default()),
+            renewing: Mutex::new(()),
         }
     }
 
@@ -162,13 +166,18 @@ fn reset_sync(account: &Account) {
 
 /// A session to sync with: the signed-in one, refreshed first when its access token has run out (or
 /// `force`, when the server just refused it). `Ok(None)` when signed out; `Err` says why a refresh
-/// that was needed didn't work. Only the sync thread calls this (and `restore`, before it starts), so
-/// two refreshes never race with the same refresh token.
+/// that was needed didn't work.
 pub fn session_for_sync(app: &AppHandle, force: bool) -> Result<Option<Session>, String> {
+    renewed(app, force).map_err(|e| e.to_string())
+}
+
+/// [`session_for_sync`], with the account's error. One renewal at a time (see `renewing`).
+fn renewed(app: &AppHandle, force: bool) -> Result<Option<Session>, AuthError> {
     let account = app.state::<Account>();
     let Ok(client) = account.client() else {
         return Ok(None);
     };
+    let _one_at_a_time = account.renewing.lock().unwrap_or_else(|e| e.into_inner());
     let (generation, session) = {
         let state = account.state();
         match state.session() {
@@ -181,20 +190,37 @@ pub fn session_for_sync(app: &AppHandle, force: bool) -> Result<Option<Session>,
     }
     let refreshed = client.refresh(&session.refresh_token, now());
     // The account's own words go to the log; the user gets the plain sentence.
-    let failure = refreshed.as_ref().err().map(|e| {
+    let failure = refreshed.as_ref().err().cloned();
+    if let Some(e) = &failure {
         eprintln!("friends: couldn't renew the session: {e:?}");
-        e.to_string()
-    });
+    }
     let finished = account.state().finish_restore(generation, refreshed, save);
     match finished {
         Ok(Some(unwanted)) => end_on_server(client, unwanted),
         Ok(None) => {}
         Err(e) => eprintln!("friends: couldn't update the Keychain: {e}"),
     }
+    // Once signed out, so no sync links the list back.
+    if failure.as_ref().is_some_and(AuthError::account_is_gone) {
+        unlink_list(app, &session.user_id);
+    }
     publish(app);
     match failure {
         Some(e) => Err(e),
         None => Ok(account.state().session().cloned()),
+    }
+}
+
+/// Account `user` is gone (deleted here or on another device): the list stays, no longer linked to
+/// it, so signing in to another account (or the same Apple ID again, which makes a new account)
+/// uploads it instead of putting it aside as the deleted account's.
+fn unlink_list(app: &AppHandle, user: &str) {
+    let state = app.state::<crate::State>();
+    let mut core = crate::lock(&state);
+    if let Err(e) = core.forget_account(user) {
+        // The list still names the deleted account, so signing in to another one puts it aside in
+        // a copy (as for any other account's list) rather than losing it.
+        eprintln!("friends: couldn't unlink the list from the deleted account: {e}");
     }
 }
 
@@ -281,15 +307,22 @@ pub fn restore(app: &AppHandle) {
         Restore::End(old) => return end_on_server(client, old),
         Restore::Done => return,
     };
-    let refreshed = client.refresh(&saved.refresh_token, now());
+    let refreshed = {
+        let _one_at_a_time = account.renewing.lock().unwrap_or_else(|e| e.into_inner());
+        client.refresh(&saved.refresh_token, now())
+    };
     if let Err(e) = &refreshed {
         eprintln!("friends: couldn't refresh the saved sign-in: {e:?}");
     }
+    let gone = refreshed.as_ref().is_err_and(AuthError::account_is_gone);
     let finished = account.state().finish_restore(generation, refreshed, save);
     match finished {
         Ok(Some(unwanted)) => end_on_server(client, unwanted),
         Ok(None) => {}
         Err(e) => eprintln!("friends: couldn't update the Keychain: {e}"),
+    }
+    if gone {
+        unlink_list(app, &saved.user_id);
     }
     publish(app);
 }
@@ -420,10 +453,10 @@ fn sign_in(app: &AppHandle, attempt: &str) -> Result<Shown, String> {
             return Ok(None);
         }
         // `None`: closed without signing in.
-        let token = app
+        let back = app
             .phone_sheets()
             .sign_in_with_apple(attempt, &nonce.hashed)?;
-        Ok(token.map(|t| (t, nonce)))
+        Ok(back.map(|b| (b.id_token, nonce)))
     })();
     let (token, nonce) = match waited {
         Ok(Some(back)) => back,
@@ -590,6 +623,120 @@ pub async fn sign_out(app: AppHandle) -> Result<Shown, String> {
         Ok(account.view())
     })
     .await
+}
+
+/// What came of asking Apple to confirm a deletion.
+enum Confirmed {
+    /// The sheet was closed (or the deletion cancelled): nothing is deleted. (Only on iPhone.)
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Closed,
+    /// Go ahead, with Apple's one-time code when there is one.
+    Yes { apple_code: Option<String> },
+}
+
+/// On iPhone: shows Apple's sheet once more, which confirms it's the user and hands back a one-time
+/// code, so the account server can tell Apple to forget the app.
+#[cfg(target_os = "ios")]
+fn confirm_with_apple(app: &AppHandle, attempt: &str) -> Result<Confirmed, String> {
+    use friends_account::Nonce;
+    use tauri_plugin_phone_sheets::PhoneSheetsExt;
+    let account = app.state::<Account>();
+    match account.waiting().start_unless_busy(attempt, ()) {
+        Started::Cancelled => return Ok(Confirmed::Closed),
+        Started::Busy => return Err("Sign in with Apple is open already.".into()),
+        Started::Waiting { .. } => {}
+    }
+    let shown = Nonce::new().and_then(|nonce| {
+        app.phone_sheets()
+            .sign_in_with_apple(attempt, &nonce.hashed)
+    });
+    // `false`: cancelled meanwhile, so whatever the sheet said no longer counts.
+    let still_wanted = account.waiting().finish(attempt);
+    match shown {
+        Ok(Some(back)) if still_wanted => Ok(Confirmed::Yes {
+            apple_code: back.code,
+        }),
+        Ok(_) => Ok(Confirmed::Closed),
+        Err(_) if !still_wanted => Ok(Confirmed::Closed),
+        Err(e) => Err(e),
+    }
+}
+
+/// On the Mac, signing in happened in the browser, so Supabase holds Apple's tokens and the app has
+/// no code to hand over: the account is deleted without telling Apple (Settings › Apple ID › Sign
+/// in with Apple lets the user remove the app there).
+#[cfg(target_os = "macos")]
+fn confirm_with_apple(_app: &AppHandle, _attempt: &str) -> Result<Confirmed, String> {
+    Ok(Confirmed::Yes { apple_code: None })
+}
+
+/// What Delete Account answers: the account as it now is, and whether it was deleted (closing
+/// Apple's sheet, or a sign-out meanwhile, deletes nothing).
+#[derive(Debug, Clone, Serialize)]
+pub struct Deleted {
+    #[serde(flatten)]
+    shown: Shown,
+    deleted: bool,
+}
+
+/// Deletes the account for good, with everything synced to it, then signs out here. This device keeps
+/// its list, no longer linked to the account. On iPhone, Apple's sheet shows first (closing it
+/// cancels; `attempt` names it, as for a sign-in). Other devices signed in to the account are signed
+/// out the next time they renew their sign-in, and keep their own copy.
+#[tauri::command]
+pub async fn delete_account(app: AppHandle, attempt: String) -> Result<Deleted, String> {
+    blocking(app, move |app| delete(app, &attempt)).await
+}
+
+fn delete(app: &AppHandle, attempt: &str) -> Result<Deleted, String> {
+    let account = app.state::<Account>();
+    let client = account.client()?;
+    let not_deleted = || Deleted {
+        shown: account.view(),
+        deleted: false,
+    };
+    let Some(user) = signed_in_user(app) else {
+        return Ok(not_deleted());
+    };
+    let apple_code = match confirm_with_apple(app, attempt)? {
+        Confirmed::Yes { apple_code } => apple_code,
+        Confirmed::Closed => return Ok(not_deleted()),
+    };
+    // The signed-in session, renewed when needed; `None` once signed out (or into another account)
+    // meanwhile.
+    let current = |force| Ok(renewed(app, force)?.filter(|s: &Session| s.user_id == user));
+    let deletion = match current(false) {
+        Ok(Some(session)) => {
+            client.delete_account_renewing(&session, apple_code.as_deref(), || current(true))
+        }
+        Ok(None) => Ok(Deletion::SignedOut),
+        Err(e) if e.account_is_gone() => Ok(Deletion::Deleted),
+        Err(e) => Err(e),
+    };
+    match deletion {
+        Ok(Deletion::Deleted) => {}
+        Ok(Deletion::SignedOut) => return Ok(not_deleted()),
+        Err(e) => {
+            // The account's own words go to the log; the user gets the plain sentence.
+            eprintln!("friends: couldn't delete the account: {e:?}");
+            return Err(e.to_string());
+        }
+    }
+    // The account is gone, so its sessions are too: nothing to end on the server. Signed out before
+    // the list is unlinked, so a sync can't link it back (it checks under the list's lock).
+    let (signed_out, saved) = account.state().account_deleted(&user, save);
+    if let Err(e) = saved {
+        eprintln!("friends: couldn't remove the deleted account's sign-in from the Keychain: {e}");
+    }
+    if signed_out {
+        reset_sync(&account);
+    }
+    unlink_list(app, &user);
+    publish(app);
+    Ok(Deleted {
+        shown: account.view(),
+        deleted: true,
+    })
 }
 
 #[cfg(all(test, target_os = "macos"))]

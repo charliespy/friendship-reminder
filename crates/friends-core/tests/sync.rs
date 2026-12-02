@@ -965,3 +965,55 @@ fn a_tie_with_a_change_made_during_the_download_keeps_the_change() {
     settle(&mut account, &mut devices);
     assert_eq!(devices[1].settings.day_toggle, DayToggle::WeekendsOnly);
 }
+
+#[test]
+fn a_deleted_accounts_list_stays_and_goes_up_whole_to_the_next_account() {
+    let (mut data, _) = synced_with_ada();
+    change(&mut data, 200, |d| {
+        d.set_day_setting(DayToggle::Custom, None, today()).unwrap();
+        let id = d.people[0].id;
+        d.delete_people(&[id]);
+        d.add_person("Grace", 30, day(2026, 8, 1), today()).unwrap();
+    });
+    assert!(!data.sync.tombstones.is_empty());
+    // Another account's list stays that account's.
+    assert!(!data.forget_account("22222222-2222-2222-2222-222222222222"));
+    assert_eq!(data.sync.owner.as_deref(), Some(OWNER));
+
+    assert!(data.forget_account(OWNER));
+    assert_eq!(data.sync.owner, None);
+    assert!(data.sync.tombstones.is_empty());
+    assert_eq!(data.people.len(), 1);
+    // Nothing waits to upload while signed out…
+    assert!(!data.has_unsynced());
+    // …and signing in to a new account (or the same Apple ID again, as a new account) uploads it
+    // all, without putting it aside as the old account's.
+    let next = "33333333-3333-3333-3333-333333333333";
+    assert!(!data.belongs_to_another_account(next));
+    let sent = data.sync_start(next);
+    assert_eq!(sent.people.len(), 1);
+    assert_eq!(sent.people[0].name.as_deref(), Some("Grace"));
+    assert!(sent.settings.is_some());
+}
+
+#[test]
+fn the_app_saves_a_list_unlinked_from_a_deleted_account() {
+    let dir = std::env::temp_dir().join(format!("friends-forget-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("friends.json");
+    let mut app = App::open(Store::new(&path)).unwrap();
+    app.call(
+        "add_person",
+        json!({"name": "Ada", "frequencyDays": 30, "lastConnected": "2026-08-19"}),
+        today(),
+    )
+    .unwrap();
+    let sent = app.sync_start(OWNER).unwrap();
+    app.sync_pushed(&sent).unwrap();
+    app.forget_account(OWNER).unwrap();
+    let reopened = App::open(Store::new(&path)).unwrap();
+    assert_eq!(reopened.data().sync.owner, None);
+    assert_eq!(reopened.data().people.len(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}

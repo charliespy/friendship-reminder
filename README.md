@@ -89,6 +89,23 @@ are in `crates/friends-core/src/sync.rs`, the requests in `crates/friends-sync`.
 The Supabase project needs the Apple provider on (with a Services ID and its secret key) and
 `http://127.0.0.1:*/auth/callback` in its allowed redirect URLs.
 
+### Deleting an account
+
+Settings › Account › Delete Account… deletes the account (the App Store requires it of apps with
+accounts). The work happens in the Supabase Edge Function `supabase/functions/delete-account`: it
+checks who is asking, tells Apple to revoke the app's tokens when the iPhone sent a one-time code
+from Apple's sheet, and deletes the user, which deletes their rows. Deploy it, and give it Apple's
+Sign in with Apple key (the same kind of `.p8` key as the Services ID's secret):
+
+```sh
+supabase functions deploy delete-account --no-verify-jwt   # it checks the sign-in itself
+supabase secrets set APPLE_TEAM_ID=<team id> APPLE_KEY_ID=<key id>
+supabase secrets set APPLE_PRIVATE_KEY="$(cat AuthKey_<key id>.p8)"
+```
+
+Without the Apple secrets, accounts are still deleted; Apple just isn't told. Its tests run with
+`npm run check:functions` (needs [Deno](https://deno.com)).
+
 ### iPhone
 
 The iPhone app is the same app built for iOS: the same rules and data (`crates/`), the same screens
