@@ -602,6 +602,79 @@ fn the_app_stamps_changes_and_upgrades_old_files() {
     assert_eq!(copy.data().people.len(), 3);
 }
 
+fn sync_test_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("friends-sync-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn names(app: &App) -> Vec<String> {
+    app.data().people.iter().map(|p| p.name.clone()).collect()
+}
+
+#[test]
+fn each_switch_of_account_keeps_its_own_copy_of_the_list() {
+    let dir = sync_test_dir("two-copies");
+    let other = "22222222-2222-2222-2222-222222222222";
+    let mut app = App::open(Store::new(dir.join("friends.json"))).unwrap();
+    let add = |app: &mut App, name: &str| {
+        let args = json!({"name": name, "frequencyDays": 30, "lastConnected": "2026-08-19"});
+        app.call("add_person", args, today()).unwrap();
+    };
+    add(&mut app, "Ada");
+    app.sync_start(OWNER).unwrap();
+    app.sync_start(other).unwrap();
+    add(&mut app, "Grace");
+    let first = std::fs::read(dir.join("friends.json.other-account-1")).unwrap();
+    // Back to the first account: the second account's list gets a copy of its own.
+    app.sync_start(OWNER).unwrap();
+    assert!(app.data().people.is_empty());
+    let copy = |n: u32| {
+        App::open(Store::new(
+            dir.join(format!("friends.json.other-account-{n}")),
+        ))
+    };
+    assert_eq!(names(&copy(1).unwrap()), ["Ada"]);
+    assert_eq!(names(&copy(2).unwrap()), ["Grace"]);
+    assert_eq!(
+        std::fs::read(dir.join("friends.json.other-account-1")).unwrap(),
+        first
+    );
+}
+
+#[test]
+fn a_copy_that_cant_be_saved_keeps_the_list() {
+    let dir = sync_test_dir("copy-fails");
+    let path = dir.join("friends.json");
+    let mut app = App::open(Store::new(&path)).unwrap();
+    let args = json!({"name": "Ada", "frequencyDays": 30, "lastConnected": "2026-08-19"});
+    app.call("add_person", args, today()).unwrap();
+    app.sync_start(OWNER).unwrap();
+    let saved = std::fs::read(&path).unwrap();
+    // A folder where the copy writes its temporary file (`Store::save` names it after the
+    // copy's file name and this process) makes the copy fail. The data file's own temporary file
+    // has another name, so only the copy is in the way.
+    let blocker = dir.join(format!("friends.json.json.tmp-{}", std::process::id()));
+    std::fs::create_dir(&blocker).unwrap();
+    assert!(
+        app.sync_start("22222222-2222-2222-2222-222222222222")
+            .is_err(),
+        "the copy was saved: if `Store::save` names its temporary file differently now, \
+         move `blocker` to that name"
+    );
+    assert_eq!(names(&app), ["Ada"]);
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+    assert!(!dir.join("friends.json.other-account-1").exists());
+    // The data file could still be saved, so the error above was the copy's.
+    let args = json!({"name": "Grace", "frequencyDays": 30, "lastConnected": "2026-08-19"});
+    app.call("add_person", args, today()).unwrap();
+    assert_eq!(
+        names(&App::open(Store::new(&path)).unwrap()),
+        ["Ada", "Grace"]
+    );
+}
+
 /// A list as every device should agree on it: each person's and range's id and name, and the day
 /// setting.
 type List = (

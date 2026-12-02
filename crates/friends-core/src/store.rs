@@ -262,6 +262,30 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_takes_the_next_free_number_and_leaves_older_copies_alone() {
+        let dir = temp_dir("copy");
+        let store = Store::new(dir.join("friends.json"));
+        fs::write(dir.join("friends.json.other-account-1"), "older").unwrap();
+        let mut data = Data::default();
+        let today = NaiveDate::from_ymd_opt(2026, 8, 19).unwrap();
+        data.add_person("Ada", 30, today, today).unwrap();
+        let copy = store.save_copy(&data, "other-account").unwrap();
+        assert_eq!(copy, dir.join("friends.json.other-account-2"));
+        assert_eq!(Store::new(&copy).load().unwrap(), Loaded::Existing(data));
+        assert_eq!(
+            fs::read_to_string(dir.join("friends.json.other-account-1")).unwrap(),
+            "older"
+        );
+        // The copy names the same people as the data file, so it is just as private.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&copy).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
+
+    #[test]
     fn a_file_with_impossible_values_is_moved_aside() {
         let dir = temp_dir("insane");
         let path = dir.join("friends.json");
