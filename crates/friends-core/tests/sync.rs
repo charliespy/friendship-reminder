@@ -657,9 +657,12 @@ fn a_copy_that_cant_be_saved_keeps_the_list() {
     // has another name, so only the copy is in the way.
     let blocker = dir.join(format!("friends.json.json.tmp-{}", std::process::id()));
     std::fs::create_dir(&blocker).unwrap();
-    assert!(app
-        .sync_start("22222222-2222-2222-2222-222222222222")
-        .is_err());
+    assert!(
+        app.sync_start("22222222-2222-2222-2222-222222222222")
+            .is_err(),
+        "the copy was saved: if `Store::save` names its temporary file differently now, \
+         move `blocker` to that name"
+    );
     assert_eq!(names(&app), ["Ada"]);
     assert_eq!(std::fs::read(&path).unwrap(), saved);
     assert!(!dir.join("friends.json.other-account-1").exists());
