@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SERVER_PORT } from "../ports";
-import { SAMPLE, answerDone, seed, type SeedPerson } from "./helpers";
+import { SAMPLE, answerDone, call, seed, type SeedPerson } from "./helpers";
 
 test("lists who to reach out to now and who's coming up", async ({ page, request }) => {
   await seed(request, { people: SAMPLE });
@@ -40,7 +39,12 @@ test("Done moves a person from now to later", async ({ page, request }) => {
   await expect(upcoming.first()).toContainText("Mon, Dec 14");
 });
 
+/** How long the Undo line stays: `UNDO_MS` in `src/components/UndoBar.tsx`. */
+const UNDO_MS = 8000;
+
 test("an Undo that's refused shows the whole reason", async ({ page, request }) => {
+  // It waits out the line's time on screen.
+  test.slow();
   await seed(request, { people: SAMPLE.slice(0, 1) });
   await page.goto("/");
   await page.getByRole("button", { name: "Mark Maya Chen as done" }).click();
@@ -49,11 +53,7 @@ test("an Undo that's refused shows the whole reason", async ({ page, request }) 
   await expect(status).toBeVisible();
   // The pointer holds the line while the blocked dates change elsewhere (in Settings).
   await status.hover();
-  const blocked = await request.post(`http://127.0.0.1:${SERVER_PORT}/invoke`, {
-    data: { cmd: "call", args: { cmd: "add_blocked", args: { start: "2027-01-01", end: "2027-01-02", label: "Trip" } } },
-    headers: { "Content-Type": "application/json" },
-  });
-  expect(blocked.ok(), await blocked.text()).toBeTruthy();
+  await call(request, "add_blocked", { start: "2027-01-01", end: "2027-01-02", label: "Trip" });
   await status.getByRole("button", { name: "Undo" }).click();
   const message = page.locator(".undo-message");
   await expect(message).toHaveText(
@@ -66,6 +66,12 @@ test("an Undo that's refused shows the whole reason", async ({ page, request }) 
   }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
   await expect(page.getByText("Edit Maya Chen instead.", { exact: false })).toBeInViewport();
+  // With the pointer still on it, the line waits while the reason is read.
+  await page.waitForTimeout(UNDO_MS + 1000);
+  await expect(message).toBeVisible();
+  // Once the pointer leaves, it goes as usual.
+  await page.mouse.move(0, 0);
+  await expect(message).toHaveCount(0, { timeout: UNDO_MS + 2000 });
 });
 
 test("an empty list leads to Settings, at Add from Contacts", async ({ page, request }) => {

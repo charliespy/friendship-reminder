@@ -85,6 +85,8 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const [held, setHeld] = useState(false);
   const seq = useRef(0);
   const bar = useRef<HTMLDivElement>(null);
+  // The pointer is on the line (a finger lifted has left it).
+  const pointerOn = useRef(false);
 
   const offerUndo = useCallback((o: UndoOffer & { token: number }) => {
     setOffer({ ...o, key: ++seq.current });
@@ -97,7 +99,10 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   // A window that goes away (the menu bar list hiding) gets no pointer-leave or blur for the line:
   // let go of it then, so it can't stay up until the window comes back.
   useEffect(() => {
-    const letGo = () => setHeld(false);
+    const letGo = () => {
+      pointerOn.current = false;
+      setHeld(false);
+    };
     const onHide = () => document.visibilityState === "hidden" && letGo();
     window.addEventListener("blur", letGo);
     document.addEventListener("visibilitychange", onHide);
@@ -132,8 +137,9 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         setError(errorMessage(e));
         // A save that failed can be tried again; anything else can't.
         setRefused(errorKind(e) !== "storage");
-        // A button switched off keeps focus without a blur: let go, so the line can go.
-        setHeld(false);
+        // A button switched off keeps focus without a blur: let go of that, so the line can go. A
+        // pointer still on the line keeps it while the reason is read, until it leaves.
+        setHeld(pointerOn.current);
       }
     } finally {
       setBusy(false);
@@ -148,8 +154,14 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         className="undo-region"
         role="status"
         ref={bar}
-        onPointerEnter={() => setHeld(true)}
-        onPointerLeave={() => setHeld(false)}
+        onPointerEnter={() => {
+          pointerOn.current = true;
+          setHeld(true);
+        }}
+        onPointerLeave={() => {
+          pointerOn.current = false;
+          setHeld(false);
+        }}
         onFocus={() => setHeld(true)}
         onBlur={(e) => {
           if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setHeld(false);
