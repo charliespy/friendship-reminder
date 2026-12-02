@@ -169,7 +169,9 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         // it again once it moves.
         onPointerMove={() => pointerOn.current || hold({ pointer: true })}
         onPointerLeave={() => hold({ pointer: false })}
-        onFocus={() => hold({ focus: true })}
+        // A switched-off button (a refused Undo) can't hold it: focus coming back to it, with the
+        // window, would keep the line up for good.
+        onFocus={(e) => (e.target as Element).matches(":disabled") || hold({ focus: true })}
         onBlur={(e) => {
           if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) hold({ focus: false });
         }}

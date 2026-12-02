@@ -79,6 +79,8 @@ describe("UndoProvider's line", () => {
     undoButton().focus();
     await pressUndo();
     expect((undoButton() as HTMLButtonElement).disabled).toBe(true);
+    // The window comes back, and focus with it, to the switched-off button.
+    fireEvent.focus(undoButton());
     await wait(UNDO_MS + 100);
     expect(line()).toBeNull();
   });
