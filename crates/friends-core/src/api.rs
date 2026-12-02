@@ -676,16 +676,29 @@ impl App {
     /// new account resets what was synced.
     /// A list that last synced with another account is that account's: it is saved to a copy next to
     /// the data file (`friends.json.other-account-<n>`) before it is cleared, so nothing is lost.
+    /// When the cleared list can't be saved, nothing changes: the list and its undo history stay,
+    /// and the copy is removed again (the data file still holds that list, as last saved).
     pub fn sync_start(&mut self, owner: &str) -> io::Result<Changes> {
-        if self.data.belongs_to_another_account(owner) {
-            self.store.save_copy(&self.data, "other-account")?;
-            // Nothing from the list being put aside may be taken back into the new account's.
+        let copy = if self.data.belongs_to_another_account(owner) {
+            Some(self.store.save_copy(&self.data, "other-account")?)
+        } else {
+            None
+        };
+        let before = self.data.clone();
+        let changes = self.data.sync_start(owner);
+        if let Err(e) = self.save_or_undo(before) {
+            if let Some(copy) = copy {
+                if let Err(e) = std::fs::remove_file(copy) {
+                    eprintln!("friends: couldn't remove the copy of the list: {e}");
+                }
+            }
+            return Err(e);
+        }
+        if copy.is_some() {
+            // Nothing from the list put aside may be taken back into the new account's.
             self.undoable.clear();
             self.put_back.clear();
         }
-        let before = self.data.clone();
-        let changes = self.data.sync_start(owner);
-        self.save_or_undo(before)?;
         Ok(changes)
     }
 
