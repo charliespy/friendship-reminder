@@ -778,11 +778,47 @@ impl App {
         Ok(changes)
     }
 
+    /// Leaves account `owner` (see [`Data::leave_account`]): the list goes with the account. `None`
+    /// leaves whatever account the list is. A list that is another account's stays. When something
+    /// never reached the account (see [`Data::has_unsent`]) and `keep_unsent`, the list is first
+    /// saved to a copy next to the data file (`friends.json.signed-out-<n>`), so nothing is lost.
+    /// Saved; when that fails nothing changes (and the copy is removed again). Returns whether the
+    /// list was cleared.
+    pub fn leave_account(&mut self, owner: Option<&str>, keep_unsent: bool) -> io::Result<bool> {
+        if owner.is_some_and(|o| !self.data.belongs_to(o)) {
+            return Ok(false);
+        }
+        let copy = if keep_unsent && self.data.has_unsent() {
+            Some(self.store.save_copy(&self.data, "signed-out")?)
+        } else {
+            None
+        };
+        let before = self.data.clone();
+        self.data.leave_account();
+        if let Err(e) = self.save_or_undo(before) {
+            if let Some(copy) = copy {
+                if let Err(e) = std::fs::remove_file(copy) {
+                    eprintln!("friends: couldn't remove the copy of the list: {e}");
+                }
+            }
+            return Err(e);
+        }
+        // Nothing from the account's list may be taken back once it's gone.
+        self.undoable.clear();
+        self.put_back.clear();
+        Ok(true)
+    }
+
     /// The account took `sent` (see [`Data::sync_pushed`]).
     pub fn sync_pushed(&mut self, sent: &Changes) -> io::Result<()> {
         let before = self.data.clone();
         self.data.sync_pushed(sent);
         self.save_or_undo(before)
+    }
+
+    /// Whether leaving the account would lose something (see [`Data::has_unsent`]).
+    pub fn has_unsent(&self) -> bool {
+        self.data.has_unsent()
     }
 
     /// Whether a change here waits to upload.

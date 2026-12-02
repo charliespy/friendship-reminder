@@ -159,12 +159,23 @@ pub enum AuthError {
     Unreachable(String),
     /// Supabase answered with a server error. A saved session is kept, to try again.
     Server(String),
+    /// Supabase says the account itself is gone (deleted, maybe from another device). The session is
+    /// dead too, so the app signs out, and the list goes with the account.
+    Gone(String),
+    /// Deleting the account: Apple's sheet signed in with another Apple ID than the account's, so
+    /// nothing was deleted.
+    OtherAppleId,
 }
 
 impl AuthError {
     /// Whether the session this came from is gone for good.
     pub fn session_is_dead(&self) -> bool {
-        matches!(self, AuthError::Rejected(_))
+        matches!(self, AuthError::Rejected(_) | AuthError::Gone(_))
+    }
+
+    /// Whether the account itself was deleted.
+    pub fn account_is_gone(&self) -> bool {
+        matches!(self, AuthError::Gone(_))
     }
 }
 
@@ -187,6 +198,12 @@ impl std::fmt::Display for AuthError {
             AuthError::Server(_) => f.write_str(
                 "The Friendship Reminder account isn't answering right now. Try again later.",
             ),
+            AuthError::Gone(_) => f.write_str(
+                "Your Friendship Reminder account was deleted, so you're signed out.",
+            ),
+            AuthError::OtherAppleId => f.write_str(
+                "That Apple ID isn't the one this account uses, so nothing was deleted. Try again with the Apple ID you signed in with.",
+            ),
         }
     }
 }
@@ -194,12 +211,11 @@ impl std::fmt::Display for AuthError {
 impl std::error::Error for AuthError {}
 
 /// Supabase's error codes that mean the session, refresh token or sign-in code itself is no good.
-const DEAD_SESSION_CODES: [&str; 10] = [
+const DEAD_SESSION_CODES: [&str; 9] = [
     "refresh_token_not_found",
     "refresh_token_already_used",
     "session_not_found",
     "session_expired",
-    "user_not_found",
     "user_banned",
     "invalid_grant",
     "flow_state_not_found",
@@ -357,6 +373,56 @@ impl<T: Transport> Client<T> {
         }
     }
 
+    /// Deletes the signed-in account for good, with everything synced to it (the database deletes a
+    /// user's rows with the user). `apple_code` is a one-time code from Apple's sign-in sheet, just
+    /// shown again (on iPhone): with it, the account server also tells Apple to forget the app, so it
+    /// leaves the user's list of apps using their Apple ID. Without one (the Mac signs in through the
+    /// browser, so it has no code of its own), only the account is deleted.
+    ///
+    /// The work happens in the account server's `delete-account` function, which holds the keys this
+    /// needs; the app only sends who is asking. `access_token` must not have run out.
+    pub fn delete_account(
+        &self,
+        access_token: &str,
+        apple_code: Option<&str>,
+    ) -> Result<(), AuthError> {
+        let url = format!("{}/functions/v1/delete-account", self.config.url);
+        let bearer = format!("Bearer {access_token}");
+        let body = json!({ "appleCode": apple_code });
+        let res = self.send(&url, &[("Authorization", &bearer)], &body.to_string())?;
+        match res.status {
+            200..=299 => Ok(()),
+            409 => Err(AuthError::OtherAppleId),
+            _ => Err(error_for(&res)),
+        }
+    }
+
+    /// [`Client::delete_account`] with `session`, renewed once with `renew` if the server turns its
+    /// access token down (it ran out on the way, say). Apple's code is still unused then, since the
+    /// server checks who is asking before anything else. An account found gone already counts as
+    /// deleted. `renew` answers `None` once signed out (or into another account) meanwhile, which
+    /// leaves nothing to delete here.
+    pub fn delete_account_renewing(
+        &self,
+        session: &Session,
+        apple_code: Option<&str>,
+        renew: impl FnOnce() -> Result<Option<Session>, AuthError>,
+    ) -> Result<Deletion, AuthError> {
+        let deleted = match self.delete_account(&session.access_token, apple_code) {
+            Err(e) if e.session_is_dead() && !e.account_is_gone() => match renew() {
+                Ok(Some(fresh)) => self.delete_account(&fresh.access_token, apple_code),
+                Ok(None) => return Ok(Deletion::SignedOut),
+                Err(e) => Err(e),
+            },
+            other => other,
+        };
+        match deleted {
+            Ok(()) => Ok(Deletion::Deleted),
+            Err(e) if e.account_is_gone() => Ok(Deletion::Deleted),
+            Err(e) => Err(e),
+        }
+    }
+
     fn token(&self, grant_type: &str, body: &Value, now: i64) -> Result<Session, AuthError> {
         let url = format!("{}/auth/v1/token?grant_type={grant_type}", self.config.url);
         let res = self.send(&url, &[], &body.to_string())?;
@@ -392,6 +458,7 @@ fn error_for(res: &Response) -> AuthError {
     let code = text(&["error_code", "error"]).unwrap_or_default();
     match res.status {
         408 | 429 | 500..=599 => AuthError::Server(message),
+        400..=499 if code == "user_not_found" => AuthError::Gone(message),
         400..=499 if DEAD_SESSION_CODES.contains(&code.as_str()) => AuthError::Rejected(message),
         400..=499 => AuthError::Refused(message),
         _ => AuthError::Server(message),
@@ -417,6 +484,15 @@ fn parse_session(body: &str, now: i64) -> Option<Session> {
             .filter(|e| !e.is_empty())
             .map(str::to_string),
     })
+}
+
+/// How [`Client::delete_account_renewing`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Deletion {
+    /// The account is gone.
+    Deleted,
+    /// Signed out meanwhile: nothing was deleted.
+    SignedOut,
 }
 
 /// What to do after [`AccountState::start_restore`].
@@ -545,9 +621,31 @@ impl AccountState {
         save: impl FnOnce(Option<&Session>) -> Result<(), String>,
     ) -> Result<Option<Session>, String> {
         save(None)?;
+        Ok(self.clear())
+    }
+
+    /// Account `user` was deleted: signs out of it whatever the Keychain says (the session is dead
+    /// either way, and one left behind is found dead and removed at the next launch). Another
+    /// account signed in meanwhile stays. Returns whether this signed out, and how saving went (for
+    /// the log).
+    pub fn account_deleted(
+        &mut self,
+        user: &str,
+        save: impl FnOnce(Option<&Session>) -> Result<(), String>,
+    ) -> (bool, Result<(), String>) {
+        if self.session.as_ref().map(|s| s.user_id.as_str()) != Some(user) {
+            return (false, Ok(()));
+        }
+        let saved = save(None);
+        self.clear();
+        (true, saved)
+    }
+
+    /// Signed out, in memory.
+    fn clear(&mut self) -> Option<Session> {
         self.warning = None;
         self.generation += 1;
-        Ok(self.session.take())
+        self.session.take()
     }
 
     fn keep(

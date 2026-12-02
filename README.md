@@ -82,12 +82,34 @@ project's SQL Editor. Only what you typed is synced (names, how often, the last 
 blocked dates and the day setting); each device works out targets and reminders itself, and keeps
 its own notification setting. When two devices change the same thing, the later change wins;
 if both carry the same time, the one the account got last wins, on every device.
-Signing in to a different account than the list last synced with saves the list to a copy next to
-the data file (`friends.json.other-account-<n>`) and starts from that account's list. The rules
+Once signed in, the list belongs to the account: signing out uploads what's left, then takes the
+list off the device (it comes back down when you sign in again), and deleting the account deletes
+it everywhere. A sign-in that ends by itself with changes that never reached the account keeps them
+in a copy next to the data file (`friends.json.signed-out-<n>`). Signing in to a different account
+than the list last synced with saves the list to a copy (`friends.json.other-account-<n>`) and
+starts from that account's list. The rules
 are in `crates/friends-core/src/sync.rs`, the requests in `crates/friends-sync`.
 
 The Supabase project needs the Apple provider on (with a Services ID and its secret key) and
 `http://127.0.0.1:*/auth/callback` in its allowed redirect URLs.
+
+### Deleting an account
+
+Settings › Account › Delete Account… deletes the account (the App Store requires it of apps with
+accounts). The work happens in the Supabase Edge Function `supabase/functions/delete-account`: it
+checks who is asking, deletes the user (which deletes their rows), and tells Apple to revoke the
+app's tokens when the iPhone sent a one-time code from Apple's sheet. The app then clears the list
+on the device. Deploy it, and give it Apple's
+Sign in with Apple key (the same kind of `.p8` key as the Services ID's secret):
+
+```sh
+supabase functions deploy delete-account --no-verify-jwt   # it checks the sign-in itself
+supabase secrets set APPLE_TEAM_ID=<team id> APPLE_KEY_ID=<key id>
+supabase secrets set APPLE_PRIVATE_KEY="$(cat AuthKey_<key id>.p8)"
+```
+
+Without the Apple secrets, accounts are still deleted; Apple just isn't told. Its tests run with
+`npm run check:functions` (needs [Deno](https://deno.com)).
 
 ### iPhone
 

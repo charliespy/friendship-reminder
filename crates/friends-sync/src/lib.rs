@@ -274,8 +274,13 @@ fn sync_once<T: Transport>(
             Err(SyncError::SignedOut)
         }
     };
-    current()?;
-    let changes = lock(app).sync_start(user).map_err(saving)?;
+    // Asked under the lock, so leaving the account (which clears the list under the same lock, after
+    // the sign-out) can't be undone by this sync uploading into the account again.
+    let changes = {
+        let mut core = lock(app);
+        current()?;
+        core.sync_start(user).map_err(saving)?
+    };
     if !changes.is_empty() {
         server.push(token, user, &changes)?;
         lock(app).sync_pushed(&changes).map_err(saving)?;

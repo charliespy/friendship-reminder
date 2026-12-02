@@ -39,6 +39,7 @@ npm run e2e       # Playwright (WebKit) against the browser dev mode
 npm run privacy   # personal-info scan
 npm run check:ios # the iPhone shell compiles (needs rustup's aarch64-apple-ios-sim target)
 npm run check:ios-link # the whole iPhone app builds for the simulator, Swift and final link included
+npm run check:functions # the account server's Delete Account function (needs Deno)
 ```
 
 `main` is protected (`.github/rulesets/main.json`, applied with `scripts/repo-settings.sh`):

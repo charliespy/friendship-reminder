@@ -1,6 +1,6 @@
 //! Friendship Reminder's sheets from Apple on iPhone, which only Swift can show:
 //! - Sign in with Apple (`ASAuthorizationController`): hands back Apple's identity token, which
-//!   friends-account trades for a session. It shows no web address, unlike a web sign-in sheet.
+//!   friends-account trades for a session, and a one-time code (used when deleting the account). It shows no web address, unlike a web sign-in sheet.
 //! - Sharing more contacts, when the user shared only some with the app: opens the app's page in
 //!   iOS Settings and waits for the user to come back. (Apple's sheet for this,
 //!   `contactAccessPicker`, opens blank on iPhones from iOS 26 on.)
@@ -42,20 +42,32 @@ struct CloseRequest<'a> {
 #[serde(rename_all = "camelCase")]
 struct SignInResponse {
     id_token: Option<String>,
+    #[serde(default)]
+    code: Option<String>,
+}
+
+/// What Apple's sign-in sheet handed back.
+#[derive(Debug, Clone)]
+pub struct AppleSignIn {
+    /// The identity token, to sign in with.
+    pub id_token: String,
+    /// The one-time authorization code (good for five minutes), to tell Apple to forget the app
+    /// when the account is deleted. Apple almost always sends one.
+    pub code: Option<String>,
 }
 
 #[cfg(not(target_os = "ios"))]
 const ONLY_ON_IPHONE: &str = "Apple's sheets are only on iPhone.";
 
 impl<R: Runtime> PhoneSheets<R> {
-    /// Shows Sign in with Apple for `hashed_nonce` and waits: Apple's identity token, or `None` when
+    /// Shows Sign in with Apple for `hashed_nonce` and waits: what Apple handed back, or `None` when
     /// the user closed the sheet (or `attempt` was closed first). Blocks the calling thread, so
     /// never call it on the main thread.
     pub fn sign_in_with_apple(
         &self,
         attempt: &str,
         hashed_nonce: &str,
-    ) -> Result<Option<String>, String> {
+    ) -> Result<Option<AppleSignIn>, String> {
         #[cfg(target_os = "ios")]
         {
             self.handle
@@ -66,7 +78,12 @@ impl<R: Runtime> PhoneSheets<R> {
                         attempt,
                     },
                 )
-                .map(|r| r.id_token)
+                .map(|r| {
+                    r.id_token.map(|id_token| AppleSignIn {
+                        id_token,
+                        code: r.code,
+                    })
+                })
                 .map_err(|e| e.to_string())
         }
         #[cfg(not(target_os = "ios"))]

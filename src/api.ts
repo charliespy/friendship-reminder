@@ -296,6 +296,8 @@ export const api = {
   /** Stops sign-in `attempt`, even one that hasn't started waiting for the browser yet. */
   cancelSignIn: (attempt: string) => invoke<Account>("cancel_sign_in", { attempt }),
   signOut: () => invoke<Account>("sign_out"),
+  /** Deletes the account for good (after Apple's sheet on iPhone, which `attempt` names), then signs out. */
+  deleteAccount: (attempt: string) => invoke<Account & { deleted: boolean }>("delete_account", { attempt }),
   /** What this window was asked to show (a link from a contact card, say), once (null when nothing is waiting). */
   takeShowRequest: () => invoke<ShowRequest | null>("take_show_request"),
   onShowRequest: (f: () => void): Promise<UnlistenFn> => listen(SHOW_REQUEST, () => f()),

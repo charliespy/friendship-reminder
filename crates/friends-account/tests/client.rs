@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 
 use friends_account::{
-    parse_callback, AccountView, AuthError, Callback, Client, Config, Nonce, Pkce, Response,
-    Session, Transport,
+    parse_callback, AccountView, AuthError, Callback, Client, Config, Deletion, Nonce, Pkce,
+    Response, Session, Transport,
 };
 use serde_json::{json, Value};
 
@@ -364,4 +364,165 @@ fn apple_gets_the_nonce_hashed_in_hex() {
     let b = Nonce::new().unwrap();
     assert_ne!(a.raw, b.raw);
     assert_eq!(a.hashed.len(), 64);
+}
+
+#[test]
+fn deleting_the_account_sends_who_asks_and_apples_code() {
+    let fake = Fake::new(200, json!({ "deleted": true }));
+    let client = Client::new(config(), &fake);
+    assert_eq!(
+        client.delete_account("access-1", Some("apple-code")),
+        Ok(())
+    );
+    let sent = fake.sent.borrow();
+    let (url, headers, body) = &sent[0];
+    assert_eq!(
+        url,
+        "https://example.supabase.co/functions/v1/delete-account"
+    );
+    assert!(headers.contains(&("Authorization".to_string(), "Bearer access-1".to_string())));
+    assert!(headers.contains(&("apikey".to_string(), "sb_publishable_test".to_string())));
+    assert_eq!(
+        serde_json::from_str::<Value>(body).unwrap(),
+        json!({ "appleCode": "apple-code" })
+    );
+}
+
+#[test]
+fn deleting_from_the_mac_sends_no_apple_code() {
+    let fake = Fake::new(200, json!({ "deleted": true }));
+    let client = Client::new(config(), &fake);
+    assert_eq!(client.delete_account("access-1", None), Ok(()));
+    let body = fake.sent.borrow()[0].2.clone();
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        json!({ "appleCode": null })
+    );
+}
+
+#[test]
+fn a_delete_that_fails_says_why_and_whether_the_sign_in_is_dead() {
+    let client = |status, body| {
+        let fake = Fake::new(status, body);
+        Client::new(config(), &fake).delete_account("access-1", None)
+    };
+    let dead = client(
+        401,
+        json!({ "error_code": "session_not_found", "msg": "no session" }),
+    );
+    assert!(dead.as_ref().unwrap_err().session_is_dead());
+    assert_eq!(
+        client(409, json!({ "error_code": "other_apple_id" })),
+        Err(AuthError::OtherAppleId)
+    );
+    assert!(matches!(
+        client(502, json!({ "msg": "couldn't delete" })),
+        Err(AuthError::Server(_))
+    ));
+    // Not deployed yet, say: the sign-in is fine, so it's kept.
+    let missing = client(404, json!({ "msg": "Requested function was not found" }));
+    assert!(matches!(missing, Err(AuthError::Refused(_))));
+    let offline = Fake::offline();
+    assert!(matches!(
+        Client::new(config(), &offline).delete_account("access-1", None),
+        Err(AuthError::Unreachable(_))
+    ));
+}
+
+/// Answers requests in turn, one canned response each.
+struct Seq(RefCell<Vec<(u16, Value)>>, RefCell<Vec<String>>);
+
+impl Transport for &Seq {
+    fn post(&self, _url: &str, headers: &[(&str, &str)], _body: &str) -> Result<Response, String> {
+        let bearer = headers
+            .iter()
+            .find(|(k, _)| *k == "Authorization")
+            .map(|(_, v)| v.to_string())
+            .unwrap_or_default();
+        self.1.borrow_mut().push(bearer);
+        let (status, body) = self.0.borrow_mut().remove(0);
+        Ok(Response {
+            status,
+            body: body.to_string(),
+        })
+    }
+}
+
+fn seq(answers: Vec<(u16, Value)>) -> Seq {
+    Seq(RefCell::new(answers), RefCell::new(Vec::new()))
+}
+
+fn signed_in(token: &str) -> Session {
+    Session {
+        access_token: token.into(),
+        refresh_token: "refresh".into(),
+        expires_at: 2_000_000_000,
+        user_id: "user-1".into(),
+        email: None,
+    }
+}
+
+/// The server turning the access token down.
+fn dead() -> (u16, Value) {
+    (401, json!({ "error_code": "session_not_found" }))
+}
+
+#[test]
+fn a_turned_down_token_is_renewed_once_for_a_deletion() {
+    let fake = seq(vec![dead(), (200, json!({ "deleted": true }))]);
+    let client = Client::new(config(), &fake);
+    let renewed = client.delete_account_renewing(&signed_in("old"), Some("code"), || {
+        Ok(Some(signed_in("new")))
+    });
+    assert_eq!(renewed, Ok(Deletion::Deleted));
+    assert_eq!(*fake.1.borrow(), vec!["Bearer old", "Bearer new"]);
+
+    // Turned down again: it says so, without a third try.
+    let fake = seq(vec![dead(), dead()]);
+    let client = Client::new(config(), &fake);
+    let again =
+        client.delete_account_renewing(&signed_in("old"), None, || Ok(Some(signed_in("new"))));
+    assert!(again.unwrap_err().session_is_dead());
+}
+
+#[test]
+fn a_deletion_stops_when_signed_out_meanwhile_or_renewing_fails() {
+    let fake = seq(vec![dead()]);
+    let client = Client::new(config(), &fake);
+    assert_eq!(
+        client.delete_account_renewing(&signed_in("old"), None, || Ok(None)),
+        Ok(Deletion::SignedOut)
+    );
+    let fake = seq(vec![dead()]);
+    let client = Client::new(config(), &fake);
+    let offline = client.delete_account_renewing(&signed_in("old"), None, || {
+        Err(AuthError::Unreachable("offline".into()))
+    });
+    assert!(matches!(offline, Err(AuthError::Unreachable(_))));
+    // Other failures aren't the token's: no renewing.
+    let fake = seq(vec![(502, json!({ "msg": "down" }))]);
+    let client = Client::new(config(), &fake);
+    let down = client.delete_account_renewing(&signed_in("old"), None, || panic!("not renewed"));
+    assert!(matches!(down, Err(AuthError::Server(_))));
+}
+
+#[test]
+fn an_account_found_gone_counts_as_deleted() {
+    // Renewing finds the account deleted already (from another device, say).
+    let fake = seq(vec![dead()]);
+    let client = Client::new(config(), &fake);
+    let gone = client.delete_account_renewing(&signed_in("old"), None, || {
+        Err(AuthError::Gone("User not found".into()))
+    });
+    assert_eq!(gone, Ok(Deletion::Deleted));
+    // And a refresh that finds it so says so.
+    let fake = Fake::new(
+        403,
+        json!({ "error_code": "user_not_found", "msg": "User from sub claim in JWT does not exist" }),
+    );
+    let err = Client::new(config(), &fake)
+        .refresh("refresh", 0)
+        .unwrap_err();
+    assert!(err.account_is_gone());
+    assert!(err.session_is_dead());
 }

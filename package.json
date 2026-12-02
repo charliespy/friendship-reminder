@@ -19,6 +19,7 @@
     "check": "npm run check:scripts && npm run check:web && npm run check:rust",
     "check:ios": "cargo clippy -p friends -p tauri-plugin-phone-sheets --target aarch64-apple-ios-sim -- -D warnings",
     "check:ios-link": "bash scripts/ios-link-check.sh",
+    "check:functions": "deno test supabase/functions",
     "ios:testflight": "bash scripts/ios-testflight.sh",
     "e2e": "playwright test",
     "privacy": "scripts/privacy-scan.sh",
