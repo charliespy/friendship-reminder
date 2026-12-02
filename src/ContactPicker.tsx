@@ -486,7 +486,7 @@ export function ContactPicker({
  * Skip or Cancel with people ticked: says who would be dropped, in place of the buttons, with
  * staying first (focus goes there, so a second Enter doesn't leave).
  */
-function LeaveCheck({
+export function LeaveCheck({
   count,
   closeLabel,
   onStay,

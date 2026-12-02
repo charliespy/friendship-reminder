@@ -182,6 +182,36 @@ export const UPDATE_CHANGED = "update-changed";
 /** Sent to every window when the account changes, with the new account. */
 export const ACCOUNT_CHANGED = "account-changed";
 
+/** Which column of a file holds the names (from 0); with `last`, first names there and last names in `last`. */
+export interface FileNames {
+  column: number;
+  last?: number;
+}
+
+/** Someone in a file of people to add. */
+export interface FilePerson {
+  name: string;
+  frequencyDays: number;
+  /** The last time in touch the file gives, when the app can use it. */
+  lastConnected?: IsoDate;
+  /** Someone with this name is in the list already. */
+  added: boolean;
+}
+
+/** What friends-core found in a file of people to add. */
+export interface FileRead {
+  names: FileNames;
+  /** Other ways to read the names, to pick from (empty when there's only one). */
+  nameChoices: { label: string; names: FileNames }[];
+  /** The heading of the column "how often" comes from. */
+  frequencyColumn?: string;
+  /** The heading of the column the last time in touch comes from. */
+  lastColumn?: string;
+  people: FilePerson[];
+  /** Rows left out because their name came earlier in the file. */
+  repeated: number;
+}
+
 /**
  * What a command answers: the new view (every window gets it too) and, when its change can be taken
  * back (a Done, removing blocked dates), the token for `api.undo`: the caller's alone.
@@ -198,6 +228,15 @@ export const api = {
   /** Leave out lastConnected when it wasn't changed, so a "Done" made meanwhile is kept. */
   updatePerson: (p: { id: number; name: string; frequencyDays: number; lastConnected?: IsoDate }) =>
     call("update_person", p),
+  /**
+   * Adds several people at once (from a file), each with how often and, when given, their own last time in touch
+   * (else `lastConnected`). People already in the list are left out. Undo takes them all back.
+   */
+  addPeople: (people: { name: string; frequencyDays: number; lastConnected?: IsoDate }[], lastConnected: IsoDate) =>
+    call("add_people", { people, lastConnected }),
+  /** Reads a file of people to add (its bytes in base64), on this device. Changes nothing. */
+  readFile: (args: { fileName: string; data: string; dayFirst: boolean; names?: FileNames }) =>
+    invoke<FileRead>("read_file", { args }),
   deletePeople: (ids: number[]) => call("delete_people", { ids }),
   /** `on` is the day you were in touch; today when left out. */
   markDone: (id: number, on?: IsoDate) => call("mark_done", on ? { id, on } : { id }),

@@ -54,6 +54,7 @@ fn every(frequency_days: u32, name: &str, contact: Option<&str>) -> NewPerson {
         name: name.to_string(),
         contact: contact.map(str::to_string),
         frequency_days,
+        last_connected: None,
     }
 }
 

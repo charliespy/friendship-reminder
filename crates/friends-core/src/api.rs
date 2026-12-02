@@ -12,6 +12,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::import::{FileRead, Names, Options, Unreadable, MAX_FILE_BYTES};
 use crate::model::{BeforeDone, Blocked, Data, Field, Guide, NewPerson, Person, Settings};
 use crate::schedule::{DaySet, DayToggle};
 use crate::store::{Loaded, Store};
@@ -224,6 +225,39 @@ struct OnArgs {
     on: bool,
 }
 
+/// Reads a file of people to add against the list in `data` (see [`App::read_file`]). On its own,
+/// so the app can read a big file on a copy of the list without holding up other commands.
+pub fn read_file(data: &Data, a: Value, today: NaiveDate) -> Result<FileRead, ApiError> {
+    use base64::Engine;
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct FileArgs {
+        file_name: String,
+        data: String,
+        #[serde(default)]
+        names: Option<Names>,
+        #[serde(default)]
+        day_first: bool,
+    }
+    let p: FileArgs = args("read_file", a)?;
+    // Base64 takes 4 characters for every 3 bytes: anything longer is over the limit anyway.
+    if p.data.len() > MAX_FILE_BYTES / 3 * 4 + 4 {
+        return Err(ApiError::new(
+            ErrorKind::Invalid,
+            "That file is over 5 MB. Pick a smaller one.",
+        ));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(p.data.as_bytes())
+        .map_err(|e| ApiError::new(ErrorKind::BadCall, format!("read_file: data: {e}")))?;
+    let options = Options {
+        names: p.names,
+        day_first: p.day_first,
+    };
+    crate::import::read(&p.file_name, &bytes, data, today, options)
+        .map_err(|Unreadable(message)| ApiError::new(ErrorKind::Invalid, message))
+}
+
 fn args<T: for<'de> Deserialize<'de>>(cmd: &str, value: Value) -> Result<T, ApiError> {
     // A command with no arguments may be called with `null`.
     let value = if value.is_null() {
@@ -328,6 +362,12 @@ struct Outcome {
 
 /// A change Undo can take back.
 enum Undoable {
+    /// People added together (from a file): removed again (those still in the list), unless any
+    /// of them was changed since (a Done, an edit, here or synced down): that would be lost too.
+    /// Each as added: id, name, how often, last time in touch.
+    Added {
+        people: Vec<(u64, String, u32, NaiveDate)>,
+    },
     /// A Done: the day it recorded, the person's schedule before it, and the rules that schedule was
     /// worked out under (put back under other rules, it could land on a blocked day).
     Done {
@@ -518,8 +558,15 @@ impl App {
             }
             "add_people" => {
                 let p: PeopleArgs = args(cmd, a)?;
-                d.add_people(&p.people, p.last_connected, today)
+                let ids = d
+                    .add_people(&p.people, p.last_connected, today)
                     .map_err(invalid)?;
+                let people = ids
+                    .iter()
+                    .filter_map(|id| d.person(*id))
+                    .map(|p| (p.id, p.name.clone(), p.frequency_days, p.last_connected))
+                    .collect();
+                outcome.undoable = Some(Undoable::Added { people });
             }
             "notify_later" => {
                 args::<serde_json::Map<String, Value>>(cmd, a)?;
@@ -572,6 +619,24 @@ impl App {
                     .filter(|(made, _)| now.saturating_sub(*made) <= UNDO_FOR_MS);
                 match fresh.map(|(_, change)| change) {
                     None => return Err(ApiError::new(ErrorKind::Invalid, "That can't be undone.")),
+                    Some(Undoable::Added { people }) => {
+                        let changed = people.iter().find_map(|(id, name, days, last)| {
+                            d.person(*id)
+                                .filter(|p| {
+                                    (&p.name, p.frequency_days, p.last_connected)
+                                        != (name, *days, *last)
+                                })
+                                .map(|p| p.name.clone())
+                        });
+                        if let Some(name) = changed {
+                            return Err(ApiError::new(
+                                ErrorKind::Invalid,
+                                format!("{name} changed since, so this can't be undone. Delete them instead."),
+                            ));
+                        }
+                        let ids: Vec<u64> = people.iter().map(|(id, ..)| *id).collect();
+                        d.delete_people(&ids);
+                    }
                     Some(Undoable::Done {
                         id,
                         done,
@@ -650,6 +715,12 @@ impl App {
         Ok(outcome)
     }
 
+    /// Reads a file of people to add (see [`crate::import`]): `{ fileName, data, names?, dayFirst? }`,
+    /// with the file's bytes in base64. Changes nothing.
+    pub fn read_file(&self, a: Value, today: NaiveDate) -> Result<FileRead, ApiError> {
+        read_file(&self.data, a, today)
+    }
+
     /// Adds the people picked in Contacts, in touch `today` (see [`Data::add_people`]), and answers
     /// with the view and the cards to write the app's link onto: (this device's card id, the
     /// person's `uid`) for each person added now (see [`crate::contacts`]).
@@ -661,7 +732,12 @@ impl App {
     ) -> Result<(View, Vec<(String, String)>), ApiError> {
         let last_id = self.data.last_id;
         let args = serde_json::json!({ "people": people, "lastConnected": today });
-        let view = self.call("add_people", args, today)?.view;
+        let answer = self.call("add_people", args, today)?;
+        // Contacts' adding offers no Undo (it writes onto the cards too): its slot isn't kept.
+        if let Some(token) = answer.undo_token {
+            self.undoable.remove(&token);
+        }
+        let view = answer.view;
         let links = self
             .data
             .people

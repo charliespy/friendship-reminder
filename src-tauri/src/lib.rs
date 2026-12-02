@@ -21,6 +21,7 @@ use std::sync::{Mutex, MutexGuard};
 use chrono::{Local, NaiveDate};
 use friends_core::api::{Answer, ApiError, App, ErrorKind, View};
 pub use friends_core::contacts::Show;
+use friends_core::import::FileRead;
 use friends_core::store::Store;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
@@ -239,6 +240,28 @@ async fn call(app: AppHandle, cmd: String, args: Value) -> Result<Answer, ApiErr
     Ok(Answer { view, undo_token })
 }
 
+/// Reads a file of people to add, to show them before they're added (see `friends_core::import`).
+/// Changes nothing, so no window hears of it. The file is read on a copy of the list, after letting
+/// go of the lock, so a big spreadsheet never holds up other commands (or the minute's check).
+#[tauri::command]
+async fn read_file(app: AppHandle, args: Value) -> Result<FileRead, ApiError> {
+    let Some(state) = app.try_state::<State>() else {
+        return Err(ApiError::new(
+            ErrorKind::Storage,
+            "Friendship Reminder can't open its data.",
+        ));
+    };
+    let data = lock(&state).data().clone();
+    tauri::async_runtime::spawn_blocking(move || friends_core::api::read_file(&data, args, today()))
+        .await
+        .map_err(|e| {
+            ApiError::new(
+                ErrorKind::Storage,
+                format!("Couldn't read that file. ({e})"),
+            )
+        })?
+}
+
 /// Runs `f` on the data and tells every window the new view, even when `f` fails (it may have
 /// caught up missed targets first), then nudges sync when a change waits to upload.
 fn with_core<T>(
@@ -302,6 +325,7 @@ pub fn run() {
         .manage(updates::Updates::default())
         .invoke_handler(tauri::generate_handler![
             call,
+            read_file,
             updates::update_status,
             updates::check_for_update,
             updates::install_update,
@@ -330,6 +354,7 @@ pub fn run() {
         .plugin(tauri_plugin_phone_sheets::init())
         .invoke_handler(tauri::generate_handler![
             call,
+            read_file,
             account::get_account,
             account::sign_in_with_apple,
             account::cancel_sign_in,
