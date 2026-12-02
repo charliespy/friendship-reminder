@@ -432,6 +432,46 @@ fn signing_in_to_another_account_leaves_nothing_to_undo() {
     assert!(app.data().blocked.is_empty());
 }
 
+#[test]
+fn a_switch_of_account_that_couldnt_be_saved_keeps_undo_and_leaves_no_copy() {
+    let dir = std::env::temp_dir().join(format!("friends-undo-test-{}-switch", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("friends.json");
+    let mut app = App::open(Store::new(&path)).unwrap();
+    let id = add(&mut app, "Ada", "2026-07-01");
+    let sent = app.sync_start(OWNER).unwrap();
+    app.sync_pushed(&sent).unwrap();
+    let before = app.data().person(id).unwrap().clone();
+    let token = done(&mut app, json!({"id": id}));
+    // A folder where the data file writes its temporary file (`Store::save` names it after the
+    // file and this process) makes the data file's save fail. The copy's temporary file has
+    // another name, so only the data file's save is in the way.
+    let blocker = dir.join(format!("friends.json.tmp-{}", std::process::id()));
+    fs::create_dir(&blocker).unwrap();
+    // Sync tries again later, so twice.
+    for _ in 0..2 {
+        assert!(
+            app.sync_start("22222222-2222-2222-2222-222222222222")
+                .is_err(),
+            "the data file was saved: if `Store::save` names its temporary file differently \
+             now, move `blocker` to that name"
+        );
+    }
+    assert_eq!(app.data().people.len(), 1);
+    // The data file still holds the list, so no copy of it is left next to it.
+    let copies: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|name| name.contains("other-account"))
+        .collect();
+    assert!(copies.is_empty(), "copies left: {copies:?}");
+    // The list on screen is still the one the Done was in, so its Undo still works.
+    fs::remove_dir(&blocker).unwrap();
+    undo(&mut app, token).unwrap();
+    assert_eq!(schedule(app.data().person(id).unwrap()), schedule(&before));
+}
+
 static NOW: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1_000_000);
 
 #[test]
