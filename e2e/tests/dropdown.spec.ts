@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { SERVER_PORT } from "../ports";
 import { SAMPLE, answerDone, seed, type SeedPerson } from "./helpers";
 
 test("lists who to reach out to now and who's coming up", async ({ page, request }) => {
@@ -37,6 +38,34 @@ test("Done moves a person from now to later", async ({ page, request }) => {
   const upcoming = page.getByTestId("upcoming-person");
   await expect(upcoming.first()).toContainText("Maya Chen");
   await expect(upcoming.first()).toContainText("Mon, Dec 14");
+});
+
+test("an Undo that's refused shows the whole reason", async ({ page, request }) => {
+  await seed(request, { people: SAMPLE.slice(0, 1) });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Mark Maya Chen as done" }).click();
+  await answerDone(page, "Today");
+  const status = page.getByRole("status").filter({ hasText: "Marked Maya Chen as done" });
+  await expect(status).toBeVisible();
+  // The pointer holds the line while the blocked dates change elsewhere (in Settings).
+  await status.hover();
+  const blocked = await request.post(`http://127.0.0.1:${SERVER_PORT}/invoke`, {
+    data: { cmd: "call", args: { cmd: "add_blocked", args: { start: "2027-01-01", end: "2027-01-02", label: "Trip" } } },
+    headers: { "Content-Type": "application/json" },
+  });
+  expect(blocked.ok(), await blocked.text()).toBeTruthy();
+  await status.getByRole("button", { name: "Undo" }).click();
+  const message = page.locator(".undo-message");
+  await expect(message).toHaveText(
+    "Couldn't undo: Your days or blocked dates changed since, so this can't be undone. Edit Maya Chen instead.",
+  );
+  // Nothing is cut off: the line wraps in the dropdown's width.
+  const { scrollWidth, clientWidth } = await message.evaluate((el) => ({
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  await expect(page.getByText("Edit Maya Chen instead.", { exact: false })).toBeInViewport();
 });
 
 test("an empty list leads to Settings, at Add from Contacts", async ({ page, request }) => {

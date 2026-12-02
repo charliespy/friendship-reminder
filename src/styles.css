@@ -2711,12 +2711,12 @@ html.in-browser #root {
   animation: undo-in 220ms var(--ease-out);
 }
 
+/* A long message (an Undo refused, with what to do instead) wraps rather than being cut: it's the
+   only place the reason shows. */
 .undo-message {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .btn-quiet.undo-button,

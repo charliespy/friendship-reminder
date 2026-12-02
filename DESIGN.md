@@ -322,7 +322,7 @@ Standard macOS push buttons.
 Done first asks "When were you in touch with …?" in a sheet over the window: the Window grey box (10px corners, a soft drop shadow, a dim backdrop), the answers as a grouped list (title, then the date in Label 2), and a quiet Cancel. The answers are the day suggested (once it has come), Today, and Another day…, which opens a date field (on the day suggested, else yesterday) and a primary Done. The focus ring is drawn inside an answer, following the group's corners.
 
 ### Undo
-After a Done or removing blocked dates, a status line under the list for 8 seconds ("Marked Maya Chen as done · Undo", "Removed Winter trip · Undo"): a Group White strip with 10px corners and a soft drop shadow, 12px text, and an accent Undo button. It stays in view at the bottom while the list scrolls, and waits while the pointer or focus is on it.
+After a Done or removing blocked dates, a status line under the list for 8 seconds ("Marked Maya Chen as done · Undo", "Removed Winter trip · Undo"): a Group White strip with 10px corners and a soft drop shadow, 12px text, and an accent Undo button. It stays in view at the bottom while the list scrolls, and waits while the pointer or focus is on it. A long message (an Undo refused, with what to do instead) wraps onto more lines; it is never cut short.
 - **Sign in with Apple:** black on light, white on dark, per Apple's rules.
 - **Disabled:** 40% opacity. State changes are instant, as on the Mac: no fades.
 
