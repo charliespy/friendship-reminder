@@ -81,17 +81,19 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   // The line waits while the pointer or focus is on it, so it never goes from under someone reading
-  // it or about to press Undo.
+  // it or about to press Undo. Each holds it on its own: one leaving doesn't let go of the other's.
   const [held, setHeld] = useState(false);
+  const pointerOn = useRef(false);
+  const focusOn = useRef(false);
+  const hold = useCallback((h: { pointer?: boolean; focus?: boolean }) => {
+    if (h.pointer !== undefined) pointerOn.current = h.pointer;
+    if (h.focus !== undefined) focusOn.current = h.focus;
+    setHeld(pointerOn.current || focusOn.current);
+  }, []);
+  // The line went, or was taken away, from under the pointer or focus: no leave or blur comes for it.
+  const letGo = useCallback(() => hold({ pointer: false, focus: false }), [hold]);
   const seq = useRef(0);
   const bar = useRef<HTMLDivElement>(null);
-  // The pointer is on the line (a finger lifted has left it).
-  const pointerOn = useRef(false);
-  // Let go of the line, the pointer's hold too: for when it goes, or is taken away, with no leave.
-  const letGo = useCallback(() => {
-    pointerOn.current = false;
-    setHeld(false);
-  }, []);
 
   const offerUndo = useCallback((o: UndoOffer & { token: number }) => {
     setOffer({ ...o, key: ++seq.current });
@@ -131,9 +133,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     try {
       // The core takes it back as it kept it.
       await api.undo(offer.token);
-      // Only this offer's line goes: a change made while the undo ran keeps its own.
-      setOffer((o) => (o?.key === taken ? null : o));
-      letGo();
+      // Only this offer's line goes: a change made while the undo ran keeps its own, and its hold.
+      if (seq.current === taken) {
+        setOffer(null);
+        letGo();
+      }
       const scope = bar.current?.parentElement;
       if (hadFocus && offer.focus && scope) focusWhenShown(offer.focus, scope);
     } catch (e) {
@@ -145,8 +149,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         // A pointer still on the line keeps it while the reason is read, until it leaves. Focus keeps
         // it only on a button that can be pressed again: one switched off keeps focus without a blur,
         // so the line could never go.
-        const focused = bar.current?.contains(document.activeElement) ?? false;
-        setHeld(pointerOn.current || (retry && focused));
+        hold({ focus: retry && (bar.current?.contains(document.activeElement) ?? false) });
       }
     } finally {
       setBusy(false);
@@ -161,17 +164,14 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         className="undo-region"
         role="status"
         ref={bar}
-        onPointerEnter={() => {
-          pointerOn.current = true;
-          setHeld(true);
-        }}
-        onPointerLeave={() => {
-          pointerOn.current = false;
-          setHeld(false);
-        }}
-        onFocus={() => setHeld(true)}
+        onPointerEnter={() => hold({ pointer: true })}
+        // A pointer that rested here while the line was let go (a new line, the window back) holds
+        // it again once it moves.
+        onPointerMove={() => pointerOn.current || hold({ pointer: true })}
+        onPointerLeave={() => hold({ pointer: false })}
+        onFocus={() => hold({ focus: true })}
         onBlur={(e) => {
-          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setHeld(false);
+          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) hold({ focus: false });
         }}
       >
         {offer && (
