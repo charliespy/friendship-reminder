@@ -466,10 +466,15 @@ fn a_switch_of_account_that_couldnt_be_saved_keeps_undo_and_leaves_no_copy() {
         .filter(|name| name.contains("other-account"))
         .collect();
     assert!(copies.is_empty(), "copies left: {copies:?}");
+    // A copy could be saved all along, so the copies were made and removed again: the errors
+    // above were the data file's.
+    let probe = Store::new(&path).save_copy(app.data(), "probe").unwrap();
+    fs::remove_file(probe).unwrap();
     // The list on screen is still the one the Done was in, so its Undo still works.
     fs::remove_dir(&blocker).unwrap();
     undo(&mut app, token).unwrap();
     assert_eq!(schedule(app.data().person(id).unwrap()), schedule(&before));
+    let _ = fs::remove_dir_all(&dir);
 }
 
 static NOW: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1_000_000);
