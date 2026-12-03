@@ -11,7 +11,7 @@ chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 uuid = { version = "1", features = ["v4"] }
-# Reading the updater's public key (a base64-encoded minisign key), to know it's a real one.
+# Reading a file the UI sends as base64 (adding people from a file).
 base64 = "0.23"
 # Adding people from a file (import.rs): CSV and other text files, Excel and OpenDocument
 # spreadsheets, and text saved in older Windows encodings.

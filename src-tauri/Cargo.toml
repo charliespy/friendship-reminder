@@ -29,8 +29,6 @@ tauri-plugin-notification = "2"
 tiny_http = "0.12"
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
-# A new version of the app, from GitHub Releases, signed with the app's own key.
-tauri-plugin-updater = "2"
 rfd = { version = "0.18.0", default-features = false }
 
 # The iPhone app: Sign in with Apple in a sheet over the app.

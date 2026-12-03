@@ -7,7 +7,6 @@ pub mod model;
 pub mod schedule;
 pub mod store;
 pub mod sync;
-pub mod updates;
 
 /// The time now, in milliseconds since 1970: what sync stamps changes with.
 pub fn now_ms() -> i64 {

@@ -12,8 +12,6 @@ mod desktop;
 #[cfg(target_os = "ios")]
 mod mobile;
 mod sync;
-#[cfg(target_os = "macos")]
-mod updates;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -321,15 +319,9 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = desktop::plugins(tauri::Builder::default())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(updates::Updates::default())
         .invoke_handler(tauri::generate_handler![
             call,
             read_file,
-            updates::update_status,
-            updates::check_for_update,
-            updates::install_update,
-            updates::set_check_updates,
             desktop::get_launch_at_login,
             desktop::set_launch_at_login,
             desktop::open_preferences,

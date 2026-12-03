@@ -324,6 +324,19 @@ mod tests {
     }
 
     #[test]
+    fn a_file_with_the_old_update_setting_still_loads() {
+        // Before the Mac app moved to the App Store, it kept `checkUpdates` for its own updater.
+        let dir = temp_dir("old-updates");
+        let path = dir.join("friends.json");
+        let text = format!(r#"{{"version":{},"checkUpdates":false}}"#, CURRENT_VERSION);
+        fs::write(&path, text).unwrap();
+        assert!(matches!(
+            Store::new(&path).load().unwrap(),
+            Loaded::Existing(..)
+        ));
+    }
+
+    #[test]
     fn a_file_from_a_newer_version_is_left_alone() {
         let dir = temp_dir("newer");
         let path = dir.join("friends.json");

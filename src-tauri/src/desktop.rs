@@ -443,8 +443,6 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // through macOS's older notification centre, which needs no permission asked for. The user
     // turns them off in System Settings › Notifications, which the app can't read.)
 
-    crate::updates::start(&handle);
-
     std::thread::spawn(move || loop {
         tick(&handle);
         std::thread::sleep(TICK_EVERY);

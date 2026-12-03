@@ -4,7 +4,6 @@ import { api, type Person, type View } from "./api";
 import { Avatar } from "./components/Avatar";
 import { UndoProvider } from "./components/UndoBar";
 import { DoneButton } from "./DoneButton";
-import { UpdateLine } from "./components/UpdateLine";
 import { WhenLine } from "./components/WhenLine";
 import { formatDay } from "./date";
 import { useView } from "./useView";
@@ -190,7 +189,6 @@ export function DropdownContent({ view }: { view: View }) {
         }
         showAll={() => api.openPreferences("people")}
       />
-      <UpdateLine />
       <footer className="dropdown-footer">
         <button className="btn btn-quiet btn-sm" onClick={() => api.openPreferences()}>
           Settings…
@@ -305,7 +303,7 @@ function useFitHeight(main: RefObject<HTMLElement | null>) {
     // sees both (where there is one; jsdom, in tests, has none). Only when a part itself comes or goes (the list in place of "Loading…", a section
     // for the first person due) are the parts to watch looked up again.
     const PARTS =
-      ".dropdown-header, .dropdown-body > *, .dropdown-section > *, .undo-region, .update-line, .dropdown-footer, dialog[open]";
+      ".dropdown-header, .dropdown-body > *, .dropdown-section > *, .undo-region, .dropdown-footer, dialog[open]";
     const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
     const watchAll = () => {
       if (!watch) return;

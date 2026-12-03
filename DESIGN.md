@@ -303,7 +303,7 @@ The window behind is the plain window grey: the accent stays for the main action
 
 ## Shapes
 
-Liquid Glass's rounder shapes. Buttons, pop-ups and tags are capsules (999px). On the Mac: 8px for fields and sidebar rows, 14px for groups, the sidebar, the selection and Undo bars and the update line (the last two may wrap), 18px for Done's sheet. On iPhone: 12px for fields, 26px for groups and sheets, and the tab bar a capsule. Discs are round. Lines are 0.5px hairlines. Groups have no borders.
+Liquid Glass's rounder shapes. Buttons, pop-ups and tags are capsules (999px). On the Mac: 8px for fields and sidebar rows, 14px for groups, the sidebar, the selection and Undo bars (the Undo bar may wrap), 18px for Done's sheet. On iPhone: 12px for fields, 26px for groups and sheets, and the tab bar a capsule. Discs are round. Lines are 0.5px hairlines. Groups have no borders.
 
 ## Components
 
@@ -359,10 +359,6 @@ People's Select (in the header, beside Add person) turns on select mode: checkbo
 
 ### Status Notes
 - **Banner:** Orange Tint with Label text, 12px, 8px corners, for alerts.
-- **Update line:** in the menu bar list over its footer, when a new version is ready: Accent Tint
-  with Label text, 12px, the large corners, "Version 0.6.0 is ready" and a quiet Install and
-  Restart button. Settings › General's Updates group says the same, with Check Now and the daily
-  check's switch.
 - **Caught up:** a plain group in Label 2, 500, centred, padded 12px.
 - **Empty state:** centred Label 2 text with a 15px 600 title in Label. On People and Today it ends with buttons that start adding someone (a primary Add from Contacts…, then outline Add by name and Add from a file…, the header's Add person hidden meanwhile; Add people on iPhone's Today).
 - **Adding from a file:** Add person's top row offers Add from Contacts… and Add from a file… side by side (on iPhone, full width under the text). A file's people show in the contact picker's card: "From “friends.csv”" as its heading, how many and what to do in Label 2, a "Names from" pop-up when the file has more than one column of names, Tick all or Untick all at the right over the list, then the same rows (a tick, the disc, the name with "Last in touch Thu, Oct 1" under it in Label 2 when the file gives it, how often), a footer line saying which columns were used, and Cancel and Add. A file that can't be used shows why, centred, with Choose another file….

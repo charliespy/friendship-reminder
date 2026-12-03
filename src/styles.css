@@ -2823,23 +2823,6 @@ html.in-browser #root {
   margin-top: var(--space-2);
 }
 
-/* The menu bar list's line about a new version, over the footer. */
-.update-line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0 var(--space-3) var(--space-2);
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border-radius: var(--radius-xl);
-  background: var(--accent-tint);
-  font-size: var(--text-sm);
-}
-
-.update-text {
-  flex: 1;
-  min-width: 0;
-}
-
 /*
  * Reduce Transparency: the glass turns solid. (Where WebKit doesn't report the setting, the glass
  * is still at least two-thirds opaque, so text on it keeps its contrast.)
