@@ -4,12 +4,13 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use objc2::rc::Retained;
+use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, Manager, Rect, WebviewUrl, WebviewWindowBuilder,
     WindowEvent,
 };
-use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::{account, ask_to_show, lock, publish_if_changed, today, Show, State, SHOW_REQUEST};
@@ -30,50 +31,15 @@ const REOPEN_GUARD: Duration = Duration::from_millis(300);
 /// When the dropdown last hid itself because it lost focus.
 struct DropdownHiddenAt(Mutex<Option<Instant>>);
 
-/// The Mac's plugins: one copy at a time, and open at login.
-pub fn plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
-    builder
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // Opening the app again (from Finder or Spotlight) opens Settings instead of a second copy.
-            let _ = show_preferences(app);
-        }))
-        .plugin(
-            tauri_plugin_autostart::Builder::new()
-                .macos_launcher(MacosLauncher::LaunchAgent)
-                // The login item's file keeps the name it had when the app was called Friends
-                // (`~/Library/LaunchAgents/Friends.plist`), so "Open at login" stays on after the rename.
-                .app_name(LOGIN_ITEM)
-                .build(),
-        )
+/// Open at login: the app itself as a login item, which macOS keeps (and lists in System Settings ›
+/// General › Login Items). It works inside the App Sandbox, unlike a file in
+/// `~/Library/LaunchAgents`. Off until the user turns it on.
+fn login_item() -> Retained<SMAppService> {
+    unsafe { SMAppService::mainAppService() }
 }
 
-/// The name of the login item's file, from when the app was called Friends. Debug builds share it:
-/// turning "Open at login" on or off in one changes the installed app's login item too.
-const LOGIN_ITEM: &str = "Friends";
-
-/// A login item made before the rename still opens the old `Friends.app`. Once, point it at this
-/// copy, and only when this copy is the one in Applications (not a .dmg or a moved download that
-/// will soon be gone, and not a build of the code). Nothing is written when the login item is off
-/// or already opens this app.
-fn move_login_item_from_old_app(app: &AppHandle) {
-    let Some(home) = std::env::var_os("HOME") else {
-        return;
-    };
-    let file = std::path::Path::new(&home)
-        .join("Library/LaunchAgents")
-        .join(format!("{LOGIN_ITEM}.plist"));
-    let Ok(item) = std::fs::read_to_string(&file) else {
-        return; // Open at login is off.
-    };
-    let from_old_app = item.contains("/Friends.app/Contents/MacOS/");
-    let in_applications = std::env::current_exe()
-        .map(|exe| exe.starts_with("/Applications"))
-        .unwrap_or(false);
-    if from_old_app && in_applications {
-        if let Err(e) = app.autolaunch().enable() {
-            eprintln!("friends: couldn't move Open at login over from Friends.app: {e}");
-        }
-    }
+fn opens_at_login() -> bool {
+    (unsafe { login_item().status() }) == SMAppServiceStatus::Enabled
 }
 
 /// The data folder can't be read: a menu bar app that quits at launch would vanish without a word, so
@@ -105,32 +71,36 @@ pub fn show_count(app: &AppHandle, due: usize) {
 }
 
 #[tauri::command]
-pub async fn get_launch_at_login(app: AppHandle) -> Result<bool, String> {
-    app.autolaunch()
-        .is_enabled()
-        .map_err(|e| crate::plain(LOGIN_UNREAD, e))
+pub async fn get_launch_at_login() -> Result<bool, String> {
+    Ok(opens_at_login())
 }
 
-/// What Open at login says when macOS won't tell whether it's on.
-const LOGIN_UNREAD: &str = "Couldn't check Open at login. Try again later.";
-
 #[tauri::command]
-pub async fn set_launch_at_login(app: AppHandle, on: bool) -> Result<bool, String> {
-    let launcher = app.autolaunch();
-    let result = if on {
-        launcher.enable()
-    } else {
-        launcher.disable()
+pub async fn set_launch_at_login(on: bool) -> Result<bool, String> {
+    let item = login_item();
+    let result = unsafe {
+        if on {
+            item.registerAndReturnError()
+        } else {
+            item.unregisterAndReturnError()
+        }
     };
-    result.map_err(|e| {
-        crate::plain(
+    // The user switched Friendship Reminder off in Login Items before: macOS wants them to allow it
+    // there (registering may then fail, or succeed and still wait for them).
+    if on && (unsafe { item.status() }) == SMAppServiceStatus::RequiresApproval {
+        unsafe { SMAppService::openSystemSettingsLoginItems() };
+        return Err(
+            "Turn on Friendship Reminder in Login Items, in the System Settings window that opened."
+                .into(),
+        );
+    }
+    if let Err(e) = result {
+        return Err(crate::plain(
             "macOS didn't accept the change. Check Login Items in System Settings.",
-            e,
-        )
-    })?;
-    launcher
-        .is_enabled()
-        .map_err(|e| crate::plain(LOGIN_UNREAD, e))
+            e.localizedDescription(),
+        ));
+    }
+    Ok(opens_at_login())
 }
 
 /// Opens Settings; `show` (from the dropdown) is "people" or "addPerson" for People or its Add person.
@@ -386,7 +356,6 @@ fn tick(app: &AppHandle) {
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     app.manage(DropdownHiddenAt(Mutex::new(None)));
-    move_login_item_from_old_app(&handle);
 
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
     TrayIconBuilder::with_id(TRAY_ID)

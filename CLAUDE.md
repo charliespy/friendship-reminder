@@ -18,8 +18,11 @@ needs. `CLAUDE.md` and `AGENTS.md` hold the same text: change both together.
   iPhone's (booking reminders ahead), `src-tauri/src/contacts.rs` reading and writing Contacts
   (the rules, and the link a person keeps to their card, are in `crates/friends-core/src/contacts.rs`),
   `src-tauri/src/lib.rs` what both share. Account sign-in rules live in `crates/friends-account`; the
-  shell only opens the sign-in (the browser on the Mac, Apple's sheet on iPhone from
-  `src-tauri/plugins/phone-sheets`) and keeps the session in the Keychain. Sync rules live in
+  shell only opens the sign-in (Apple's sheet: `src-tauri/src/apple_sheet.rs`, on iPhone through
+  `src-tauri/plugins/phone-sheets`; the browser in Mac builds without the `app-store` feature) and
+  keeps the session in the Keychain. The Mac App Store build (`--features app-store`, bundled with
+  `src-tauri/tauri.appstore.conf.json`) runs in the App Sandbox with `src-tauri/AppStore.entitlements`: anything new it touches (files, network, devices)
+  needs an entitlement there. Sync rules live in
   `crates/friends-core/src/sync.rs` and the sync requests in `crates/friends-sync`; the shell only
   decides when to sync.
 - **Dates are calendar dates** (`chrono::NaiveDate`, `"YYYY-MM-DD"` in JSON). Never store a time
@@ -34,7 +37,7 @@ needs. `CLAUDE.md` and `AGENTS.md` hold the same text: change both together.
 ## Checks
 
 ```sh
-npm run check     # typecheck, eslint, vitest, vite build, cargo fmt/clippy/test
+npm run check     # typecheck, eslint, vitest, vite build, cargo fmt/clippy (also the App Store build)/test
 npm run e2e       # Playwright (WebKit) against the browser dev mode
 npm run privacy   # personal-info scan
 npm run check:ios # the iPhone shell compiles (needs rustup's aarch64-apple-ios-sim target)

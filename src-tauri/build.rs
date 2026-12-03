@@ -2,8 +2,24 @@
 const SETTINGS: [&str; 2] = ["FRIENDS_SUPABASE_URL", "FRIENDS_SUPABASE_PUBLISHABLE_KEY"];
 
 fn main() {
+    sign_in_cfgs();
     build_in_account_settings();
     tauri_build::build()
+}
+
+/// How the app signs in with Apple: `native_sign_in` (Apple's sheet: iPhone, and the Mac App Store
+/// build, made with the `app-store` feature) or `browser_sign_in` (other Mac builds: Apple gives its
+/// sheet only to apps with the Mac App Store's profile).
+fn sign_in_cfgs() {
+    println!("cargo:rustc-check-cfg=cfg(native_sign_in)");
+    println!("cargo:rustc-check-cfg=cfg(browser_sign_in)");
+    let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let app_store = std::env::var_os("CARGO_FEATURE_APP_STORE").is_some();
+    if os == "ios" || (os == "macos" && app_store) {
+        println!("cargo:rustc-cfg=native_sign_in");
+    } else if os == "macos" {
+        println!("cargo:rustc-cfg=browser_sign_in");
+    }
 }
 
 /// Release builds take the account server's settings from the environment. The iPhone build runs
