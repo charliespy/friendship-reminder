@@ -477,6 +477,74 @@ fn a_switch_of_account_that_couldnt_be_saved_keeps_undo_and_leaves_no_copy() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The names of the files next to the data file that are copies kept when signing out.
+fn signed_out_copies(dir: &std::path::Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|name| name.contains("signed-out"))
+        .collect()
+}
+
+#[test]
+fn a_sign_out_that_couldnt_be_saved_keeps_the_list_and_undo_and_leaves_no_copy() {
+    let dir =
+        std::env::temp_dir().join(format!("friends-undo-test-{}-sign-out", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("friends.json");
+    let mut app = App::open(Store::new(&path)).unwrap();
+    add(&mut app, "Ada", "2026-07-01");
+    let sent = app.sync_start(OWNER).unwrap();
+    app.sync_pushed(&sent).unwrap();
+    // Added after the last sync: it never reached the account, so signing out keeps a copy.
+    let id = add(&mut app, "Grace", "2026-07-01");
+    assert!(app.has_unsent());
+    let before = app.data().person(id).unwrap().clone();
+    let token = done(&mut app, json!({"id": id}));
+    let data_before = app.data().clone();
+    // As in the switch of account above: a folder where the data file writes its temporary file
+    // makes only the data file's save fail; the copy's temporary file has another name.
+    let blocker = dir.join(format!("friends.json.tmp-{}", std::process::id()));
+    fs::create_dir(&blocker).unwrap();
+    // The user may try again, so twice.
+    for _ in 0..2 {
+        assert!(
+            app.leave_account(Some(OWNER), true).is_err(),
+            "the data file was saved: if `Store::save` names its temporary file differently \
+             now, move `blocker` to that name"
+        );
+    }
+    // Nothing changed: the same list, still the account's, with the same thing unsent.
+    assert_eq!(app.data(), &data_before);
+    assert!(app.data().belongs_to(OWNER));
+    assert!(app.has_unsent());
+    // The data file still holds the list, so no copy of it is left next to it.
+    let copies = signed_out_copies(&dir);
+    assert!(copies.is_empty(), "copies left: {copies:?}");
+    // A copy could be saved all along, so the copies were made and removed again: the errors
+    // above were the data file's.
+    let probe = Store::new(&path).save_copy(app.data(), "probe").unwrap();
+    fs::remove_file(probe).unwrap();
+    // The Done made before the failed sign-out can still be undone.
+    fs::remove_dir(&blocker).unwrap();
+    undo(&mut app, token).unwrap();
+    assert_eq!(schedule(app.data().person(id).unwrap()), schedule(&before));
+    // Once the data file can be saved, signing out clears the list and keeps exactly one copy.
+    assert!(app.leave_account(Some(OWNER), true).unwrap());
+    assert!(app.data().people.is_empty());
+    assert!(App::open(Store::new(&path))
+        .unwrap()
+        .data()
+        .people
+        .is_empty());
+    assert_eq!(signed_out_copies(&dir), ["friends.json.signed-out-1"]);
+    let copy = App::open(Store::new(dir.join("friends.json.signed-out-1"))).unwrap();
+    let names: Vec<_> = copy.data().people.iter().map(|p| p.name.clone()).collect();
+    assert_eq!(names, ["Ada", "Grace"]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 static NOW: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1_000_000);
 
 #[test]
