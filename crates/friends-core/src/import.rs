@@ -712,17 +712,15 @@ fn text(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
 /// list with none of them has one column, and so does a list of names where only a few have a comma
 /// ("Ben Okoro, Jr.").
 fn delimiter(text: &str) -> Option<u8> {
-    let rows = rows(text, 20);
-    let first = rows.first()?;
     let mut best = (0, None);
     // Tab first: a tie (a TSV whose names have commas, "Chen, Maya") goes to it.
     for d in *b"\t;,|" {
-        let counts: Vec<usize> = rows
-            .iter()
-            .map(|r| outside_quotes(r, d).len() - 1)
-            .collect();
+        let rows = rows(text, d, 20);
+        // Nothing but blank lines: no rows, whatever the separator.
+        let first = rows.first()?;
+        let counts: Vec<usize> = rows.iter().map(|r| row_cells(r, d).len() - 1).collect();
         let on = counts.iter().filter(|c| **c > 0).count();
-        let headings = outside_quotes(first, d);
+        let headings = row_cells(first, d);
         let headed = headings.len() > 1 && headings.iter().any(|h| heading(h) != Heading::Other);
         if on * 2 <= rows.len() && !headed {
             continue;
@@ -740,57 +738,63 @@ fn delimiter(text: &str) -> Option<u8> {
     best.1
 }
 
-/// The first `most` rows of `text` that aren't blank: its lines (ending in a line feed, a carriage
-/// return or both), except that a line break inside quotes (an address or a note over several
-/// lines) doesn't end a row.
-fn rows(text: &str, most: usize) -> Vec<&str> {
+/// The first `most` rows of `text`, with columns separated by `d`, that aren't blank.
+fn rows(text: &str, d: u8, most: usize) -> Vec<&str> {
     let mut rows = Vec::new();
-    let mut quoted = false;
-    let mut start = 0;
-    let bytes = text.as_bytes();
-    for (i, &b) in bytes.iter().enumerate() {
-        if b == b'"' && (quoted || opens(bytes, start, i, b"\t;,|")) {
-            quoted = !quoted;
-        } else if (b == b'\n' || b == b'\r') && !quoted {
-            let row = &text[start..i];
-            start = i + 1;
-            if !row.trim().is_empty() {
-                rows.push(row);
-                if rows.len() == most {
-                    return rows;
-                }
+    for row in split(text, d, true) {
+        if !row.trim().is_empty() {
+            rows.push(row);
+            if rows.len() == most {
+                break;
             }
         }
-    }
-    let row = &text[start..];
-    if !row.trim().is_empty() {
-        rows.push(row);
     }
     rows
 }
 
-/// `row` split at each `d` outside quotes.
-fn outside_quotes(row: &str, d: u8) -> Vec<&str> {
-    let mut quoted = false;
-    let mut cells = Vec::new();
-    let mut start = 0;
-    let bytes = row.as_bytes();
-    for (i, &b) in bytes.iter().enumerate() {
-        if b == b'"' && (quoted || opens(bytes, 0, i, &[d])) {
-            quoted = !quoted;
-        } else if b == d && !quoted {
-            cells.push(&row[start..i]);
-            start = i + 1;
-        }
-    }
-    cells.push(&row[start..]);
-    cells
+/// The cells of `row`, separated by `d`.
+fn row_cells(row: &str, d: u8) -> Vec<&str> {
+    split(row, d, false)
 }
 
-/// Whether a quote at `i` opens a quoted cell: it starts the row (which starts at `row`) or comes
-/// right after a separator, as a CSV reader takes it. A quote inside a cell (`Dr. "Ana"`) doesn't.
-fn opens(bytes: &[u8], row: usize, i: usize, separators: &[u8]) -> bool {
-    i == row || separators.contains(&bytes[i - 1])
+/// `text` split as a CSV reader splits it, with columns separated by `d`: into rows (at a line
+/// feed, a carriage return or both) when `into_rows`, or else into cells (at each `d`). Neither
+/// splits inside quotes. A quote starts a quoted part only at the start of a cell (`Dr. "Ana"`
+/// has none), and two quotes inside one are a quote, not its end (`"He said ""hi"", then left"`).
+fn split(text: &str, d: u8, into_rows: bool) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let mut parts = Vec::new();
+    let mut quoted = false;
+    let mut start = 0;
+    let mut cell = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if quoted {
+            if b == b'"' {
+                if bytes.get(i + 1) == Some(&b'"') {
+                    i += 1;
+                } else {
+                    quoted = false;
+                }
+            }
+        } else if b == b'"' && i == cell {
+            quoted = true;
+        } else if b == d {
+            cell = i + 1;
+            if !into_rows {
+                parts.push(&text[start..i]);
+                start = i + 1;
+            }
+        } else if into_rows && (b == b'\n' || b == b'\r') {
+            parts.push(&text[start..i]);
+            start = i + 1;
+            cell = i + 1;
+        }
+        i += 1;
+    }
+    parts.push(&text[start..]);
+    parts
 }
 
 #[cfg(test)]
@@ -926,6 +930,16 @@ mod tests {
         assert_eq!(
             delimiter("Ana Torres, monthly\nBen Okoro, yearly\nCleo Park\nDan Lee\n"),
             None
+        );
+        // Two quotes in a quoted cell are a quote: the comma after them is still in the cell.
+        assert_eq!(
+            delimiter("Name;Note\nAna;\"He said \"\"hi\"\", ok\"\nBen;\"a, b\"\n"),
+            Some(b';')
+        );
+        // In a tab file, a comma and a stray quote in a note don't join the rows after it.
+        assert_eq!(
+            delimiter("Ana\tsaid ,\"hi\nBen\tx, y\nCleo\tz\nDan\tw\n"),
+            Some(b'\t')
         );
         assert_eq!(delimiter(""), None);
         // Every line has a comma and a tab: the tab.
