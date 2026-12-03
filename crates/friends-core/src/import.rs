@@ -615,7 +615,8 @@ fn cells(file_name: &str, bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
         "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => workbook(bytes),
         "csv" => text(bytes, b"\t;,|"),
         "tsv" | "tab" => text(bytes, b"\t"),
-        "txt" | "text" => text(bytes, b""),
+        // A tab is never part of a name: Excel's "Text (Tab delimited)" saves a `.txt`.
+        "txt" | "text" => text(bytes, b"\t"),
         "numbers" => unreadable(
             "Numbers files can't be read. In Numbers, choose File › Export To › CSV, then pick that file.",
         ),
@@ -630,7 +631,7 @@ fn cells(file_name: &str, bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
         _ if bytes.contains(&0) && !bytes.starts_with(&[0xFF, 0xFE]) && !bytes.starts_with(&[0xFE, 0xFF]) => {
             unreadable("Pick a CSV or Excel file.")
         }
-        _ => text(bytes, b""),
+        _ => text(bytes, b"\t"),
     }
 }
 
@@ -678,7 +679,8 @@ fn text_cell(s: &str) -> Cell {
 
 /// A text file: CSV, TSV, or one name per line, in UTF-8, UTF-16 (as Excel's "Unicode Text"
 /// saves) or, failing those, Windows' Western encoding (as Excel on Windows saves CSV). `trusted`:
-/// the separators the file's name says it has columns split by (`.csv`, `.tsv`).
+/// the separators the file's name says it has columns split by (`.csv`, `.tsv`), or that are never
+/// part of a name (a tab).
 fn text(bytes: &[u8], trusted: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
     let decoded = if let Some((encoding, bom)) = encoding_rs::Encoding::for_bom(bytes) {
         encoding.decode_without_bom_handling(&bytes[bom..]).0
@@ -711,8 +713,8 @@ fn text(bytes: &[u8], trusted: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
 
 /// What separates the columns: the one of comma, semicolon (as Excel saves CSV where a comma is the
 /// decimal point), tab and bar that comes up the same number of times on the most rows, a separator
-/// the file's name trusts first. A list with none of them has one column. Unless the file's name says it is `trusted` (a comma in a `.csv`, a
-/// tab in a `.tsv`), a separator counts only when it is on more than half the rows (and at least two)
+/// the file's name trusts first. A list with none of them has one column. Unless it is `trusted` (a
+/// comma in a `.csv`, a tab anywhere but in a `.csv`'s list), a separator counts only when it is on more than half the rows (and at least two)
 /// or splits the first row into headings the app knows: in a list of names where only a few have a
 /// comma ("Ben Okoro, Jr."), it is part of the names.
 fn delimiter(text: &str, trusted: &[u8]) -> Option<u8> {
@@ -748,7 +750,8 @@ fn delimiter(text: &str, trusted: &[u8]) -> Option<u8> {
     best.1
 }
 
-/// The first `most` rows of `text`, with columns separated by `d`, that aren't blank.
+/// The first `most` rows of `text`, with columns separated by `d`, that aren't blank: a row of only
+/// separators (`,,`, as a spreadsheet with an empty top row saves) is blank too.
 fn rows(text: &str, d: u8, most: usize) -> Vec<&str> {
     split(text, d, Some(most))
 }
@@ -759,15 +762,26 @@ fn row_cells(row: &str, d: u8) -> Vec<&str> {
 }
 
 /// `text` split as a CSV reader splits it, with columns separated by `d`: into rows (at a line
-/// feed, a carriage return or both), the first `rows` that aren't blank, or else (`None`) into cells
+/// feed, a carriage return or both), the first `rows` that have a cell that isn't blank, or else (`None`) into cells
 /// (at each `d`). Neither splits inside quotes. A quote starts a quoted part only at the start of a cell (`Dr. "Ana"`
 /// has none), and two quotes inside one are a quote, not its end (`"He said ""hi"", then left"`).
 fn split(text: &str, d: u8, rows: Option<usize>) -> Vec<&str> {
     let into_rows = rows.is_some();
     let most = rows.unwrap_or(usize::MAX);
-    // Keeps a part (but not a blank row), and says whether that's all the rows wanted.
-    fn keep<'a>(parts: &mut Vec<&'a str>, part: &'a str, into_rows: bool, most: usize) -> bool {
-        if !into_rows || !part.trim().is_empty() {
+    // Keeps a part (but not a row whose cells are all blank), and says whether that's all the rows
+    // wanted.
+    fn keep<'a>(
+        parts: &mut Vec<&'a str>,
+        part: &'a str,
+        d: u8,
+        into_rows: bool,
+        most: usize,
+    ) -> bool {
+        if !into_rows
+            || split(part, d, None)
+                .iter()
+                .any(|c| !c.trim().trim_matches('"').trim().is_empty())
+        {
             parts.push(part);
         }
         parts.len() == most
@@ -793,11 +807,11 @@ fn split(text: &str, d: u8, rows: Option<usize>) -> Vec<&str> {
         } else if b == d {
             cell = i + 1;
             if !into_rows {
-                keep(&mut parts, &text[start..i], into_rows, most);
+                keep(&mut parts, &text[start..i], d, into_rows, most);
                 start = i + 1;
             }
         } else if into_rows && (b == b'\n' || b == b'\r') {
-            if keep(&mut parts, &text[start..i], into_rows, most) {
+            if keep(&mut parts, &text[start..i], d, into_rows, most) {
                 return parts;
             }
             start = i + 1;
@@ -805,7 +819,7 @@ fn split(text: &str, d: u8, rows: Option<usize>) -> Vec<&str> {
         }
         i += 1;
     }
-    keep(&mut parts, &text[start..], into_rows, most);
+    keep(&mut parts, &text[start..], d, into_rows, most);
     parts
 }
 
@@ -908,9 +922,9 @@ mod tests {
         assert!(!day_first(texts(&["03/04/2025"]), false));
     }
 
-    /// The separator of a `.txt` file, which may be a list of names.
+    /// The separator of a `.txt` file, which may be a list of names, or a tab-separated export.
     fn delimiter_txt(text: &str) -> Option<u8> {
-        delimiter(text, b"")
+        delimiter(text, b"\t")
     }
 
     #[test]
@@ -999,5 +1013,18 @@ mod tests {
             delimiter_txt("Name\tNote\nChen, Maya\thi\nMarsh, Theo\tyo\n"),
             Some(b'\t')
         );
+        // A tab is never part of a name: one row, or a tab on fewer than half the rows, is enough.
+        assert_eq!(delimiter_txt("Ana Torres\tMonthly\n"), Some(b'\t'));
+        assert_eq!(delimiter_txt("Ana\tMonthly\nBen\nCleo\n"), Some(b'\t'));
+        // A first row of only separators doesn't hide the headings under it.
+        assert_eq!(
+            delimiter_txt(",,\nName,How often\nAna,Yearly\nBen\nCleo\nDan\n"),
+            Some(b',')
+        );
+        assert_eq!(
+            delimiter_txt("\"\",\"\"\nName,How often\nAna,Yearly\nBen\nCleo\nDan\n"),
+            Some(b',')
+        );
+        assert_eq!(rows(" , \nAna\n", b',', 20), vec!["Ana"]);
     }
 }

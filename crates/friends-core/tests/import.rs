@@ -61,6 +61,29 @@ fn a_plain_list_one_name_per_line() {
 }
 
 #[test]
+fn a_tab_separated_text_file_has_columns() {
+    // Excel's "Text (Tab delimited)" saves a `.txt`; a tab is never part of a name.
+    let file = read_text("friends.txt", "Ana Torres\tMonthly\n");
+    assert_eq!(names(&file), ["Ana Torres"]);
+    let file = read_text("friends.txt", "Ana\tYearly\nBen\nCleo\n");
+    assert_eq!(names(&file), ["Ana", "Ben", "Cleo"]);
+    assert_eq!(file.people[0].frequency_days, 365);
+    let file = read_text("friends", "Ana\tYearly\nBen\nCleo\n");
+    assert_eq!(names(&file), ["Ana", "Ben", "Cleo"]);
+}
+
+#[test]
+fn an_empty_top_row_doesnt_hide_the_headings() {
+    let file = read_text(
+        "friends.txt",
+        ",,\nName,How often\nAna,Yearly\nBen\nCleo\nDan\n",
+    );
+    assert_eq!(names(&file), ["Ana", "Ben", "Cleo", "Dan"]);
+    assert_eq!(file.frequency_column.as_deref(), Some("How often"));
+    assert_eq!(file.people[0].frequency_days, 365);
+}
+
+#[test]
 fn a_comma_in_one_name_doesnt_make_a_list_of_names_a_spreadsheet() {
     let file = read_text("names.txt", "Ana Torres\nBen Okoro, Jr.\nCleo Park\n");
     assert_eq!(names(&file), ["Ana Torres", "Ben Okoro, Jr.", "Cleo Park"]);
