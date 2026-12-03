@@ -85,3 +85,36 @@ test("the names can come from another column", async ({ page, request }) => {
   await file.getByLabel("Names from").selectOption({ label: "Nickname" });
   await expect(file.getByRole("checkbox", { name: "Annie" })).toBeVisible();
 });
+
+// The longest name the app keeps (100 characters).
+const LONG = "Ana Maribel Torres de la Fuente-Okoro Delacroix-Parkhurst van Quillfeather und Zephyrina, the Second";
+
+for (const { screen, path, width, height } of [
+  { screen: "the Preferences window's first size", path: "/preferences.html", width: 720, height: 520 },
+  { screen: "iPhone", path: "/phone.html", width: 393, height: 852 },
+]) {
+  test(`a long name ends with … and keeps its How often in the card, on ${screen}`, async ({ page, request }) => {
+    expect(LONG).toHaveLength(100);
+    await seed(request);
+    await page.setViewportSize({ width, height });
+    await page.goto(path);
+    if (path === "/phone.html") await page.getByRole("tab", { name: "People" }).click();
+    await pickFile(page, "Add from a file…", "friends.csv", `Name\n"${LONG}"\nBen Okoro\n`);
+
+    const file = page.getByRole("region", { name: "Add from a file" });
+    const often = file.getByLabel(`How often for ${LONG}`);
+    await expect(often).toBeVisible();
+    const card = (await file.boundingBox())!;
+    const menu = (await often.boundingBox())!;
+    expect(menu.x).toBeGreaterThanOrEqual(card.x);
+    expect(menu.x + menu.width).toBeLessThanOrEqual(card.x + card.width);
+
+    const name = file.locator(".person-name", { hasText: LONG });
+    const box = (await name.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+    // On the Mac the menu sits beside the name (on iPhone, under it): the name stops before it.
+    if (menu.y < box.y + box.height) expect(box.x + box.width).toBeLessThanOrEqual(menu.x);
+    // Cut short with "…" (text-overflow), not clipped by the card.
+    expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  });
+}
