@@ -9,6 +9,28 @@ word for word, so it is short and in plain words, under **New**, **Fixed**, **Ch
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02
+
+### New
+
+- Add people from a file: **Add from a file…** reads a spreadsheet (CSV, Excel or OpenDocument) or a
+  plain list of names on your device, and you tick the people to add.
+- Delete your account in Settings › Account › **Delete Account…**. Your account and your list are
+  deleted for good, from every device. On iPhone, Apple asks you to confirm it's you.
+
+### Fixed
+
+- On iPhone, People's Select and + buttons line up with the right edge.
+- The update button in Settings › General dims while it installs or looks for a new version.
+- Switching accounts keeps Undo working when the list can't be saved.
+- **Another day**'s calendar starts the day after you were last in touch.
+- The Undo line shows the whole message and stays while you read it.
+
+### Changed
+
+- Your list now goes with your account: signing out uploads your latest changes and takes the list
+  off this device, and it comes back when you sign in again.
+
 ## [0.6.0] - 2026-11-30
 
 ### New
