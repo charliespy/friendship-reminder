@@ -13,7 +13,7 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+    "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo clippy -p friends --all-targets --features app-store -- -D warnings && cargo test --workspace",
     "check:web": "npm run typecheck && npm run lint && npm run test && vite build",
     "check:scripts": "bash scripts/test-pr-title-check.sh && bash scripts/test-dependabot-auto-merge.sh && bash scripts/test-repo-settings.sh",
     "check": "npm run check:scripts && npm run check:web && npm run check:rust",

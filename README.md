@@ -56,9 +56,11 @@ npm run tauri build      # build Friendship Reminder.app and a .dmg into target/
 
 ### Sign in with Apple
 
-Signing in happens in the browser: Friendship Reminder opens Sign in with Apple there, and the browser comes
-back to Friendship Reminder at `http://127.0.0.1:<port>/auth/callback` when it's done. (Apple's own sign-in
-sheet only works in Mac App Store apps.) A build offers it only when it has the account server's settings,
+The Mac App Store build (`npm run tauri build -- --features app-store`) signs in with Apple's own
+sheet, over Settings, as the iPhone app does. Apple gives that sheet only to apps signed with the Mac
+App Store's profile, so other Mac builds (`npm run tauri dev`, a plain `npm run tauri build`) sign
+in in the browser instead: Friendship Reminder opens Sign in with Apple there, and the browser comes
+back to Friendship Reminder at `http://127.0.0.1:<port>/auth/callback` when it's done. A build offers it only when it has the account server's settings,
 `FRIENDS_SUPABASE_URL` and `FRIENDS_SUPABASE_PUBLISHABLE_KEY`; otherwise the Account section in
 Settings says sign-in isn't available, and everything else works the same. Release builds take them
 from the environment when they are built. `npm run tauri dev` also reads them from `.env.local` at

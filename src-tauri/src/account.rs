@@ -2,29 +2,29 @@
 //! The rules live in friends-account; this file only opens the sign-in page, waits for it to come back,
 //! and connects the Keychain and the windows.
 //!
-//! On the Mac, signing in happens in the browser: the app opens Supabase's Sign in with Apple page,
-//! and when it's done the browser comes back to a one-off address on this Mac
-//! (`http://127.0.0.1:<port>/auth/callback`) with a code the app trades for a session. (Apple's own
-//! sign-in sheet needs the Mac App Store: apps signed with a Developer ID can't use it.) On the
-//! iPhone, Apple's own Sign in with Apple sheet hands the app an identity token, which is traded for
-//! a session the same way. (A web page in a sheet would make iOS ask first whether the app may use
-//! the account server's address, which looks alarming.)
+//! Signing in shows Apple's own Sign in with Apple sheet (`apple_sheet.rs`: over the app on iPhone,
+//! over Settings in the Mac App Store build), which hands the app an identity token that is traded
+//! for a session. Mac builds made outside the App Store (debug builds) can't show the sheet: Apple
+//! gives it only to apps with the Mac App Store's profile. They sign in in the browser instead: the
+//! app opens Supabase's Sign in with Apple page, and when it's done the browser comes back to a
+//! one-off address on this Mac (`http://127.0.0.1:<port>/auth/callback`) with a code the app trades
+//! for a session.
 //!
 //! Signing in is optional. A build without the Supabase settings (`FRIENDS_SUPABASE_URL` and
 //! `FRIENDS_SUPABASE_PUBLISHABLE_KEY` at build time, or in `.env.local` for debug builds) shows the
 //! Account section as unavailable, and touches neither the network nor the Keychain.
 
-#[cfg(target_os = "macos")]
+#[cfg(browser_sign_in)]
 use std::sync::Arc;
 use std::sync::{Mutex, MutexGuard};
-#[cfg(target_os = "macos")]
+#[cfg(browser_sign_in)]
 use std::time::{Duration, Instant};
 
 use friends_account::{
     AccountState, AccountView, Attempts, AuthError, Client, Config, Deletion, HttpTransport,
     Restore, Session, Started,
 };
-#[cfg(target_os = "macos")]
+#[cfg(browser_sign_in)]
 use friends_account::{Callback, Pkce};
 use friends_sync::SyncView;
 use serde::Serialize;
@@ -38,7 +38,7 @@ const KEYCHAIN_SERVICE: &str = "io.github.charliespy.friends";
 const KEYCHAIN_ACCOUNT: &str = "account-session";
 
 /// How long a sign-in waits for the browser to come back.
-#[cfg(target_os = "macos")]
+#[cfg(browser_sign_in)]
 const BROWSER_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// What the browser shows once it's back (the iPhone's sheet just closes).
@@ -48,11 +48,11 @@ const FAILED: &str =
 const CANCELLED: &str = "Signing in to Friendship Reminder was cancelled. You can close this tab.";
 
 /// The browser sign-ins, each with its sign-in address (unblocking it wakes the sign-in).
-#[cfg(target_os = "macos")]
+#[cfg(browser_sign_in)]
 type Waiting = Attempts<Arc<tiny_http::Server>>;
-/// The sign-ins in the sheet. The sheet has its own Cancel, so there's nothing to wake.
-#[cfg(target_os = "ios")]
-type Waiting = Attempts<()>;
+/// The sign-ins in Apple's sheet, each with its attempt (to close its sheet).
+#[cfg(native_sign_in)]
+type Waiting = Attempts<String>;
 
 pub struct Account {
     /// Why this build can't sign in, or the project to sign in to.
@@ -353,7 +353,7 @@ pub async fn get_account(app: AppHandle) -> Result<Shown, String> {
     blocking(app, |app| Ok(app.state::<Account>().view())).await
 }
 
-/// Opens Sign in with Apple (in the browser on the Mac, Apple's sheet on iPhone) and waits for it,
+/// Opens Sign in with Apple (Apple's sheet, or the browser in a Mac debug build) and waits for it,
 /// then trades what comes back for a session. Starting again (or cancelling) while one waits makes the earlier one stop quietly.
 #[tauri::command]
 pub async fn sign_in_with_apple(app: AppHandle, attempt: String) -> Result<Shown, String> {
@@ -365,33 +365,43 @@ pub async fn sign_in_with_apple(app: AppHandle, attempt: String) -> Result<Shown
 pub async fn cancel_sign_in(app: AppHandle, attempt: String) -> Result<Shown, String> {
     blocking(app, move |app| {
         let account = app.state::<Account>();
-        #[cfg(target_os = "macos")]
+        #[cfg(browser_sign_in)]
         if let Some(server) = account.waiting().cancel(&attempt) {
             server.unblock();
         }
         // Apple's sheet closes too, so it can't finish a sign-in nobody wants any more.
-        #[cfg(target_os = "ios")]
-        if account.waiting().cancel(&attempt).is_some() {
-            use tauri_plugin_phone_sheets::PhoneSheetsExt;
-            if let Err(e) = app.phone_sheets().close_sign_in_with_apple(&attempt) {
-                eprintln!("friends: couldn't close Apple's sign-in sheet: {e}");
-            }
+        #[cfg(native_sign_in)]
+        if let Some(attempt) = account.waiting().cancel(&attempt) {
+            close_sheet(app, &attempt);
         }
         Ok(account.view())
     })
     .await
 }
 
-/// Preferences closed: stops a sign-in still waiting for the browser, since its Cancel is gone and it
-/// would otherwise finish out of sight.
+/// Preferences closed: stops a sign-in still waiting (for the browser, or in Apple's sheet over
+/// Settings), since its Cancel is gone and it would otherwise finish out of sight.
 #[cfg(target_os = "macos")]
 pub fn cancel_waiting(app: &AppHandle) {
-    if let Some(server) = app.state::<Account>().waiting().cancel_all() {
+    let waiting = app.state::<Account>().waiting().cancel_all();
+    #[cfg(browser_sign_in)]
+    if let Some(server) = waiting {
         server.unblock();
+    }
+    #[cfg(native_sign_in)]
+    if let Some(attempt) = waiting {
+        close_sheet(app, &attempt);
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(native_sign_in)]
+fn close_sheet(app: &AppHandle, attempt: &str) {
+    if let Err(e) = crate::apple_sheet::close(app, attempt) {
+        eprintln!("friends: couldn't close Apple's sign-in sheet: {e}");
+    }
+}
+
+#[cfg(browser_sign_in)]
 fn sign_in(app: &AppHandle, attempt: &str) -> Result<Shown, String> {
     let account = app.state::<Account>();
     let client = account.client()?;
@@ -447,13 +457,15 @@ fn sign_in(app: &AppHandle, attempt: &str) -> Result<Shown, String> {
     shown
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(native_sign_in)]
 fn sign_in(app: &AppHandle, attempt: &str) -> Result<Shown, String> {
     use friends_account::Nonce;
-    use tauri_plugin_phone_sheets::PhoneSheetsExt;
     let account = app.state::<Account>();
     let client = account.client()?;
-    match account.waiting().start_unless_busy(attempt, ()) {
+    match account
+        .waiting()
+        .start_unless_busy(attempt, attempt.to_string())
+    {
         Started::Cancelled => return Ok(account.view()),
         Started::Busy => return Err("Sign in with Apple is open already.".into()),
         Started::Waiting { .. } => {}
@@ -464,9 +476,7 @@ fn sign_in(app: &AppHandle, attempt: &str) -> Result<Shown, String> {
             return Ok(None);
         }
         // `None`: closed without signing in.
-        let back = app
-            .phone_sheets()
-            .sign_in_with_apple(attempt, &nonce.hashed)?;
+        let back = crate::apple_sheet::show(app, attempt, &nonce.hashed)?;
         Ok(back.map(|b| (b.id_token, nonce)))
     })();
     let (token, nonce) = match waited {
@@ -535,7 +545,7 @@ fn finish_sign_in(
     Ok(account.view())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(browser_sign_in)]
 /// Waits for the browser to come back to the sign-in address with a code, answering anything else it
 /// asks for (a site icon). The code, and the browser's request to answer once the code is traded;
 /// `None` once `still_waiting` says the sign-in was cancelled or replaced (which unblocks the server).
@@ -573,7 +583,7 @@ fn wait_for_browser(
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(browser_sign_in)]
 fn open_in_browser(url: &str) -> Result<(), String> {
     let status = std::process::Command::new("/usr/bin/open")
         .arg(url)
@@ -586,7 +596,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(browser_sign_in)]
 /// Answers the browser with a short page.
 fn answer(request: tiny_http::Request, status: u16, text: &str) {
     let body = format!(
@@ -660,29 +670,29 @@ pub async fn sign_out(app: AppHandle) -> Result<Shown, String> {
 
 /// What came of asking Apple to confirm a deletion.
 enum Confirmed {
-    /// The sheet was closed (or the deletion cancelled): nothing is deleted. (Only on iPhone.)
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    /// The sheet was closed (or the deletion cancelled): nothing is deleted. (Only with Apple's sheet.)
+    #[cfg_attr(browser_sign_in, allow(dead_code))]
     Closed,
     /// Go ahead, with Apple's one-time code when there is one.
     Yes { apple_code: Option<String> },
 }
 
-/// On iPhone: shows Apple's sheet once more, which confirms it's the user and hands back a one-time
+/// Shows Apple's sheet once more, which confirms it's the user and hands back a one-time
 /// code, so the account server can tell Apple to forget the app.
-#[cfg(target_os = "ios")]
+#[cfg(native_sign_in)]
 fn confirm_with_apple(app: &AppHandle, attempt: &str) -> Result<Confirmed, String> {
     use friends_account::Nonce;
-    use tauri_plugin_phone_sheets::PhoneSheetsExt;
     let account = app.state::<Account>();
-    match account.waiting().start_unless_busy(attempt, ()) {
+    match account
+        .waiting()
+        .start_unless_busy(attempt, attempt.to_string())
+    {
         Started::Cancelled => return Ok(Confirmed::Closed),
         Started::Busy => return Err("Sign in with Apple is open already.".into()),
         Started::Waiting { .. } => {}
     }
-    let shown = Nonce::new().and_then(|nonce| {
-        app.phone_sheets()
-            .sign_in_with_apple(attempt, &nonce.hashed)
-    });
+    let shown =
+        Nonce::new().and_then(|nonce| crate::apple_sheet::show(app, attempt, &nonce.hashed));
     // `false`: cancelled meanwhile, so whatever the sheet said no longer counts.
     let still_wanted = account.waiting().finish(attempt);
     match shown {
@@ -695,10 +705,10 @@ fn confirm_with_apple(app: &AppHandle, attempt: &str) -> Result<Confirmed, Strin
     }
 }
 
-/// On the Mac, signing in happened in the browser, so Supabase holds Apple's tokens and the app has
+/// A Mac debug build signed in in the browser, so Supabase holds Apple's tokens and the app has
 /// no code to hand over: the account is deleted without telling Apple (Settings › Apple ID › Sign
 /// in with Apple lets the user remove the app there).
-#[cfg(target_os = "macos")]
+#[cfg(browser_sign_in)]
 fn confirm_with_apple(_app: &AppHandle, _attempt: &str) -> Result<Confirmed, String> {
     Ok(Confirmed::Yes { apple_code: None })
 }
@@ -713,7 +723,7 @@ pub struct Deleted {
 }
 
 /// Deletes the account for good, with everything synced to it, then signs out here and takes the
-/// list off this device (it was the account's). On iPhone, Apple's sheet shows first (closing it
+/// list off this device (it was the account's). Apple's sheet shows first (closing it
 /// cancels; `attempt` names it, as for a sign-in). Other devices signed in to the account are signed
 /// out the next time they renew their sign-in, and their copy of the list goes too.
 #[tauri::command]
@@ -772,7 +782,7 @@ fn delete(app: &AppHandle, attempt: &str) -> Result<Deleted, String> {
     })
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(all(test, browser_sign_in))]
 mod tests {
     use super::*;
     use std::io::{Read, Write};

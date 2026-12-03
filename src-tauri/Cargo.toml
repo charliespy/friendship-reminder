@@ -23,12 +23,16 @@ chrono = { workspace = true, features = ["clock"] }
 serde_json.workspace = true
 tauri-plugin-notification = "2"
 
-# The Mac app: the menu bar, open at login, one copy at a time, and signing in through the browser.
+# The Mac app: the menu bar, open at login, and signing in.
 [target.'cfg(target_os = "macos")'.dependencies]
-# The one-off address the browser comes back to after Sign in with Apple.
+# The one-off address the browser comes back to after Sign in with Apple (builds outside the App Store).
 tiny_http = "0.12"
-tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
+# Apple's Sign in with Apple sheet (the App Store build), over the Settings window.
+objc2-authentication-services = { version = "0.3", default-features = false, features = ["std", "ASAuthorization", "ASAuthorizationAppleIDCredential", "ASAuthorizationAppleIDProvider", "ASAuthorizationAppleIDRequest", "ASAuthorizationController", "ASAuthorizationCredential", "ASAuthorizationError", "ASAuthorizationOpenIDRequest", "ASAuthorizationProvider", "ASAuthorizationRequest", "ASFoundation"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSWindow"] }
+# Open at login, as a login item macOS keeps (works inside the App Sandbox).
+objc2-service-management = { version = "0.3", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
 rfd = { version = "0.18.0", default-features = false }
 
 # The iPhone app: Sign in with Apple in a sheet over the app.
@@ -47,6 +51,8 @@ objc2-contacts = "0.3"
 block2 = "0.6"
 
 [features]
+# The Mac App Store build: signs in with Apple's sheet instead of the browser (`build.rs`).
+app-store = []
 # Set by `tauri build`: serve the built front end from inside the app instead of the dev server.
 custom-protocol = ["tauri/custom-protocol"]
 

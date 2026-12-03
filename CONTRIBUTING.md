@@ -30,8 +30,8 @@ npm run dev:web        # the UI in a browser, against a scratch data file
   account (and tells Apple), tested with `npm run check:functions` (Deno).
 - `src-tauri/`: the shell. `src/desktop.rs` is the Mac's (menu bar icon, windows, notifications,
   open at login), `src/mobile.rs` the iPhone's (booking reminders ahead with iOS), and the rest is
-  shared: the account (browser sign-in on the Mac, Apple's sign-in sheet on iPhone from
-  `plugins/phone-sheets`), the Keychain, when to sync, and `src/contacts.rs`, which reads the names
+  shared: the account (Apple's sign-in sheet from `src/apple_sheet.rs`, through
+  `plugins/phone-sheets` on iPhone; browser sign-in in Mac builds outside the App Store), the Keychain, when to sync, and `src/contacts.rs`, which reads the names
   and web addresses on Contacts cards and writes the app's link onto each added person's card.
   `tauri.ios.conf.json` and `gen/apple/` are the iPhone app's settings and Xcode project.
 - `src/`: the React UI. It only shows data and calls commands. `Phone.tsx` lays the same panes
