@@ -615,8 +615,8 @@ fn cells(file_name: &str, bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
         "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => workbook(bytes),
         "csv" => text(bytes, b"\t;,|", true),
         "tsv" | "tab" => text(bytes, b"\t", true),
-        // A tab, a semicolon or a bar is never part of a name (Excel's "Text (Tab delimited)" saves
-        // a `.txt`); a comma can be ("Ben Okoro, Jr.").
+        // A name often holds a comma ("Ben Okoro, Jr."), but almost never a tab, a semicolon or a
+        // bar, so those count even on one row (Excel's "Text (Tab delimited)" saves a `.txt`).
         "txt" | "text" => text(bytes, b"\t;|", false),
         "numbers" => unreadable(
             "Numbers files can't be read. In Numbers, choose File › Export To › CSV, then pick that file.",
@@ -681,8 +681,8 @@ fn text_cell(s: &str) -> Cell {
 /// A text file: CSV, TSV, or one name per line, in UTF-8, UTF-16 (as Excel's "Unicode Text"
 /// saves) or, failing those, Windows' Western encoding (as Excel on Windows saves CSV). `trusted`:
 /// the separators that always count, because the file's name says its columns are split by them
-/// (`named`: a `.csv`, a `.tsv`) or because they are never part of a name (a tab, a semicolon or
-/// a bar in a `.txt`).
+/// (`named`: a `.csv`, a `.tsv`) or because a name almost never holds them (a tab, a semicolon
+/// or a bar in a `.txt`).
 fn text(bytes: &[u8], trusted: &[u8], named: bool) -> Result<Vec<Vec<Cell>>, Unreadable> {
     let decoded = if let Some((encoding, bom)) = encoding_rs::Encoding::for_bom(bytes) {
         encoding.decode_without_bom_handling(&bytes[bom..]).0
@@ -717,10 +717,9 @@ fn text(bytes: &[u8], trusted: &[u8], named: bool) -> Result<Vec<Vec<Cell>>, Unr
 /// decimal point), tab and bar that comes up the same number of times on the most rows, and when the
 /// file's name says which (`named`), a `trusted` one first. A list with none of them has one column.
 /// Unless it is `trusted` (every separator in a `.csv`, only the tab in a `.tsv`, all but the comma
-/// elsewhere), a separator counts
-/// only when it is on more than half the rows (and at least two) or splits the first row into
-/// headings the app knows: in a list of names where only a few have a comma ("Ben Okoro, Jr."), it
-/// is part of the names.
+/// elsewhere), a separator counts only when it is on more than half the rows (and at least two) or
+/// splits the first row into headings the app knows: in a list of names where only a few have a
+/// comma ("Ben Okoro, Jr."), it is part of the names.
 fn delimiter(text: &str, trusted: &[u8], named: bool) -> Option<u8> {
     if text.trim().is_empty() {
         return None;
