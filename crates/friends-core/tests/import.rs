@@ -80,6 +80,19 @@ fn a_tab_separated_text_file_has_columns() {
 }
 
 #[test]
+fn a_semicolon_or_a_bar_in_a_text_file_makes_columns() {
+    // Unlike a comma, neither is ever part of a name, so one row is enough.
+    let file = read_text("friends.txt", "Ana Torres;Monthly\nBen Okoro\nCleo Park\n");
+    assert_eq!(names(&file), ["Ana Torres", "Ben Okoro", "Cleo Park"]);
+    assert_eq!(file.people[0].frequency_days, 30);
+    let file = read_text("friends.txt", "Ana Torres|Monthly\n");
+    assert_eq!(names(&file), ["Ana Torres"]);
+    let file = read_text("friends", "Ana;Yearly\nBen\nCleo\n");
+    assert_eq!(names(&file), ["Ana", "Ben", "Cleo"]);
+    assert_eq!(file.people[0].frequency_days, 365);
+}
+
+#[test]
 fn an_empty_top_row_doesnt_hide_the_headings() {
     let file = read_text(
         "friends.txt",
