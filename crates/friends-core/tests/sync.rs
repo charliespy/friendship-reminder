@@ -346,8 +346,9 @@ fn blocked_ranges_that_make_no_sense_are_skipped() {
     start_too_late.ends_on = Some(day(2201, 1, 2));
     let mut start_too_early = remote_blocked("e", 0);
     start_too_early.starts_on = Some(day(1899, 12, 31));
+    // Ranges end by 2299, so a target pushed past one (up to a week) stays inside 2300.
     let mut end_too_late = remote_blocked("f", 0);
-    end_too_late.ends_on = Some(day(2301, 1, 1));
+    end_too_late.ends_on = Some(day(2300, 1, 1));
     let mut backwards = remote_blocked("g", 0);
     backwards.starts_on = Some(day(2026, 9, 8));
     let mut long_label = remote_blocked("h", 0);
@@ -369,8 +370,8 @@ fn blocked_ranges_that_make_no_sense_are_skipped() {
         assert!(data.blocked.is_empty(), "took in {bad:?}");
         assert!(data.is_sane());
     }
-    // The edges are taken in: a range of one day, a start in 1900 or 2200, and a label at the
-    // limit once its extra spaces are squeezed out.
+    // The edges are taken in: a range of one day, a start in 1900 or 2200, an end on the last day
+    // of 2299, and a label at the limit once its extra spaces are squeezed out.
     let mut one_day = remote_blocked("i", 0);
     one_day.ends_on = one_day.starts_on;
     let mut early = remote_blocked("j", 0);
@@ -378,12 +379,18 @@ fn blocked_ranges_that_make_no_sense_are_skipped() {
     let mut late = remote_blocked("l", 0);
     late.starts_on = Some(day(2200, 12, 31));
     late.ends_on = Some(day(2201, 1, 7));
+    let mut last_end = remote_blocked("m", 0);
+    last_end.ends_on = Some(day(2299, 12, 31));
     let mut spaced = remote_blocked("k", 0);
     spaced.label = Some(format!("  {}   {}  ", "x".repeat(50), "y".repeat(49)));
     let mut data = Data::default();
     data.sync_start(OWNER);
-    data.sync_pulled(&blocked(vec![one_day, early, late, spaced]), 5, today());
-    assert_eq!(data.blocked.len(), 4);
+    data.sync_pulled(
+        &blocked(vec![one_day, early, late, last_end, spaced]),
+        5,
+        today(),
+    );
+    assert_eq!(data.blocked.len(), 5);
     let label = &data.blocked.iter().find(|b| b.uid == "k").unwrap().label;
     assert_eq!(label.chars().count(), 100);
     assert!(data.is_sane());
