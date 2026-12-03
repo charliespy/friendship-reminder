@@ -112,6 +112,8 @@ for (const { screen, path, width, height } of [
     const name = file.locator(".person-name", { hasText: LONG });
     const box = (await name.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+    // On the Mac the menu sits beside the name (on iPhone, under it): the name stops before it.
+    if (menu.y < box.y + box.height) expect(box.x + box.width).toBeLessThanOrEqual(menu.x);
     // Cut short with "…" (text-overflow), not clipped by the card.
     expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   });
