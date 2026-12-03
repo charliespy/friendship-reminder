@@ -613,7 +613,11 @@ fn cells(file_name: &str, bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
         .unwrap_or_default();
     match kind.as_str() {
         "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => workbook(bytes),
-        "csv" | "tsv" | "tab" | "txt" | "text" => text(bytes),
+        "csv" => text(bytes, b"\t;,|", true),
+        "tsv" | "tab" => text(bytes, b"\t", true),
+        // A name often holds a comma ("Ben Okoro, Jr."), but almost never a tab, a semicolon or a
+        // bar, so those count even on one row (Excel's "Text (Tab delimited)" saves a `.txt`).
+        "txt" | "text" => text(bytes, b"\t;|", false),
         "numbers" => unreadable(
             "Numbers files can't be read. In Numbers, choose File › Export To › CSV, then pick that file.",
         ),
@@ -628,7 +632,7 @@ fn cells(file_name: &str, bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
         _ if bytes.contains(&0) && !bytes.starts_with(&[0xFF, 0xFE]) && !bytes.starts_with(&[0xFE, 0xFF]) => {
             unreadable("Pick a CSV or Excel file.")
         }
-        _ => text(bytes),
+        _ => text(bytes, b"\t;|", false),
     }
 }
 
@@ -675,8 +679,11 @@ fn text_cell(s: &str) -> Cell {
 }
 
 /// A text file: CSV, TSV, or one name per line, in UTF-8, UTF-16 (as Excel's "Unicode Text"
-/// saves) or, failing those, Windows' Western encoding (as Excel on Windows saves CSV).
-fn text(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
+/// saves) or, failing those, Windows' Western encoding (as Excel on Windows saves CSV). `trusted`:
+/// the separators that always count, because the file's name says its columns are split by them
+/// (`named`: a `.csv`, a `.tsv`) or because a name almost never holds them (a tab, a semicolon
+/// or a bar in a `.txt`).
+fn text(bytes: &[u8], trusted: &[u8], named: bool) -> Result<Vec<Vec<Cell>>, Unreadable> {
     let decoded = if let Some((encoding, bom)) = encoding_rs::Encoding::for_bom(bytes) {
         encoding.decode_without_bom_handling(&bytes[bom..]).0
     } else if let Ok(s) = std::str::from_utf8(bytes) {
@@ -689,7 +696,8 @@ fn text(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
     if decoded.contains('\0') {
         return unreadable("Pick a CSV or Excel file.");
     }
-    let delimiter = delimiter(&decoded);
+    // One column: a separator the text can't hold (it has no NUL, checked above).
+    let delimiter = delimiter(&decoded, trusted, named).unwrap_or(b'\0');
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
@@ -706,48 +714,121 @@ fn text(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
 }
 
 /// What separates the columns: the one of comma, semicolon (as Excel saves CSV where a comma is the
-/// decimal point), tab and bar that comes up the same number of times on the most lines. A list
-/// with none of them has one column.
-fn delimiter(text: &str) -> u8 {
-    let lines: Vec<&str> = text
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .take(20)
-        .collect();
-    let mut best = (0, b',');
+/// decimal point), tab and bar that comes up the same number of times on the most rows, and when the
+/// file's name says which (`named`), a `trusted` one first. A list with none of them has one column.
+/// Unless it is `trusted` (every separator in a `.csv`, only the tab in a `.tsv`, all but the comma
+/// elsewhere), a separator counts only when it is on more than half the rows (and at least two) or
+/// splits the first row into headings the app knows: in a list of names where only a few have a
+/// comma ("Ben Okoro, Jr."), it is part of the names.
+fn delimiter(text: &str, trusted: &[u8], named: bool) -> Option<u8> {
+    if text.trim().is_empty() {
+        return None;
+    }
+    // A separator the file's name trusts comes before one it doesn't, then the higher score. A tab,
+    // a semicolon or a bar in a `.txt` always counts, but a comma on more rows still beats it.
+    let mut best = ((false, 0), None);
     // Tab first: a tie (a TSV whose names have commas, "Chen, Maya") goes to it.
     for d in *b"\t;,|" {
-        let counts: Vec<usize> = lines.iter().map(|l| outside_quotes(l, d)).collect();
-        let Some(&top) = counts.iter().max() else {
+        let rows = rows(text, d, 20);
+        let Some(first) = rows.first() else {
+            // Nothing but separators: no names, so the file is empty.
+            if text.contains(char::from(d)) {
+                return Some(d);
+            }
             continue;
         };
-        if top == 0 {
+        let counts: Vec<usize> = rows.iter().map(|r| row_cells(r, d).len() - 1).collect();
+        let on = counts.iter().filter(|c| **c > 0).count();
+        let headings = row_cells(first, d);
+        let headed = headings.len() > 1 && headings.iter().any(|h| heading(h) != Heading::Other);
+        if !trusted.contains(&d) && (on < 2 || on * 2 <= rows.len()) && !headed {
             continue;
         }
-        // The lines that have the most common non-zero count.
+        let top = counts.iter().copied().max().unwrap_or(0);
+        // The rows that have the most common non-zero count.
         let score = (1..=top)
             .map(|n| counts.iter().filter(|c| **c == n).count())
             .max()
             .unwrap_or(0);
-        if score > best.0 {
-            best = (score, d);
+        let rank = (score > 0 && named && trusted.contains(&d), score);
+        if rank > best.0 {
+            best = (rank, Some(d));
         }
     }
     best.1
 }
 
-/// How many times `d` comes up in `line` outside quotes.
-fn outside_quotes(line: &str, d: u8) -> usize {
-    let mut quoted = false;
-    let mut n = 0;
-    for b in line.bytes() {
-        if b == b'"' {
-            quoted = !quoted;
-        } else if b == d && !quoted {
-            n += 1;
+/// The first `most` rows of `text`, with columns separated by `d`, that aren't blank: a row of only
+/// separators (`,,`, as a spreadsheet with an empty top row saves) is blank too.
+fn rows(text: &str, d: u8, most: usize) -> Vec<&str> {
+    split(text, d, Some(most))
+}
+
+/// The cells of `row`, separated by `d`.
+fn row_cells(row: &str, d: u8) -> Vec<&str> {
+    split(row, d, None)
+}
+
+/// `text` split as a CSV reader splits it, with columns separated by `d`: into rows (at a line
+/// feed, a carriage return or both), the first `rows` that have a cell that isn't blank, or else (`None`) into cells
+/// (at each `d`). Neither splits inside quotes. A quote starts a quoted part only at the start of a cell (`Dr. "Ana"`
+/// has none), and two quotes inside one are a quote, not its end (`"He said ""hi"", then left"`).
+fn split(text: &str, d: u8, rows: Option<usize>) -> Vec<&str> {
+    let into_rows = rows.is_some();
+    let most = rows.unwrap_or(usize::MAX);
+    // Keeps a part (but not a row whose cells are all blank), and says whether that's all the rows
+    // wanted.
+    fn keep<'a>(
+        parts: &mut Vec<&'a str>,
+        part: &'a str,
+        d: u8,
+        into_rows: bool,
+        most: usize,
+    ) -> bool {
+        if !into_rows
+            || split(part, d, None)
+                .iter()
+                .any(|c| !c.trim().trim_matches('"').trim().is_empty())
+        {
+            parts.push(part);
         }
+        parts.len() == most
     }
-    n
+    let bytes = text.as_bytes();
+    let mut parts = Vec::new();
+    let mut quoted = false;
+    let mut start = 0;
+    let mut cell = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if quoted {
+            if b == b'"' {
+                if bytes.get(i + 1) == Some(&b'"') {
+                    i += 1;
+                } else {
+                    quoted = false;
+                }
+            }
+        } else if b == b'"' && i == cell {
+            quoted = true;
+        } else if b == d {
+            cell = i + 1;
+            if !into_rows {
+                keep(&mut parts, &text[start..i], d, into_rows, most);
+                start = i + 1;
+            }
+        } else if into_rows && (b == b'\n' || b == b'\r') {
+            if keep(&mut parts, &text[start..i], d, into_rows, most) {
+                return parts;
+            }
+            start = i + 1;
+            cell = i + 1;
+        }
+        i += 1;
+    }
+    keep(&mut parts, &text[start..], d, into_rows, most);
+    parts
 }
 
 #[cfg(test)]
@@ -849,18 +930,133 @@ mod tests {
         assert!(!day_first(texts(&["03/04/2025"]), false));
     }
 
+    /// The separator of a `.txt` file, which may be a list of names, or a tab-separated export.
+    fn delimiter_txt(text: &str) -> Option<u8> {
+        delimiter(text, b"\t;|", false)
+    }
+
     #[test]
     fn delimiters() {
-        assert_eq!(delimiter("Name,How often\nMaya,Monthly\n"), b',');
-        assert_eq!(delimiter("Name;How often\nMaya;Monthly\n"), b';');
-        assert_eq!(delimiter("Name\tHow often\nMaya\tMonthly\n"), b'\t');
+        assert_eq!(delimiter_txt("Name,How often\nMaya,Monthly\n"), Some(b','));
+        assert_eq!(delimiter_txt("Name;How often\nMaya;Monthly\n"), Some(b';'));
+        assert_eq!(
+            delimiter_txt("Name\tHow often\nMaya\tMonthly\n"),
+            Some(b'\t')
+        );
         // A comma inside quotes isn't a column.
-        assert_eq!(delimiter("Name;Note\n\"Chen, Maya\";hi\n"), b';');
-        assert_eq!(delimiter("Maya Chen\nTheo Marsh\n"), b',');
+        assert_eq!(delimiter_txt("Name;Note\n\"Chen, Maya\";hi\n"), Some(b';'));
+        assert_eq!(delimiter_txt("Maya Chen\nTheo Marsh\n"), None);
+        // A comma on a few lines is part of a name; on more than half, or in headings, a column.
+        assert_eq!(
+            delimiter_txt("Ana Torres\nBen Okoro, Jr.\nCleo Park\n"),
+            None
+        );
+        assert_eq!(delimiter_txt("Ana Torres\nBen Okoro, Jr.\n"), None);
+        assert_eq!(
+            delimiter_txt("Ben Okoro, Jr.\nAna Torres\nCleo Park\n"),
+            None
+        );
+        assert_eq!(
+            delimiter_txt("Name,Email\nAna Torres\nBen Okoro\n"),
+            Some(b',')
+        );
+        assert_eq!(
+            delimiter_txt("Ana,ana@example.com\nBen,ben@example.com,555\nCleo\n"),
+            Some(b',')
+        );
+        // A line break inside quotes doesn't end a row.
+        assert_eq!(
+            delimiter_txt("Ana Torres,\"1 Main St\nSpringfield\",Yearly\nBen Okoro,\"2 Oak Ave\nRiverside\",Monthly\nCleo,,\n"),
+            Some(b',')
+        );
+        // Lines that end in a carriage return alone, as old Excel for Mac saves them.
+        assert_eq!(
+            delimiter_txt("Ana Torres\rBen Okoro, Jr.\rCleo Park\r"),
+            None
+        );
+        assert_eq!(delimiter_txt("Ana,monthly\rBen,yearly\r"), Some(b','));
+        // A quote inside a cell doesn't hide the commas after it.
+        assert_eq!(
+            delimiter_txt("Dr. \"Ana Torres,Monthly\nBen Okoro,Yearly\nCleo Park,Monthly\n"),
+            Some(b',')
+        );
+        // On exactly half the rows, with no headings: part of the names.
+        assert_eq!(
+            delimiter_txt("Ana Torres, monthly\nBen Okoro, yearly\nCleo Park\nDan Lee\n"),
+            None
+        );
+        // Two quotes in a quoted cell are a quote: the comma after them is still in the cell.
+        assert_eq!(
+            delimiter_txt("Name;Note\nAna;\"He said \"\"hi\"\", ok\"\nBen;\"a, b\"\n"),
+            Some(b';')
+        );
+        // In a tab file, a comma and a stray quote in a note don't join the rows after it.
+        assert_eq!(
+            delimiter_txt("Ana\tsaid ,\"hi\nBen\tx, y\nCleo\tz\nDan\tw\n"),
+            Some(b'\t')
+        );
+        assert_eq!(delimiter_txt(""), None);
+        assert_eq!(delimiter_txt("\n \r\n"), None);
+        // A `.csv` has columns: one comma is enough, whatever the headings.
+        assert_eq!(
+            delimiter(
+                "Nombre,Frecuencia\nAna,mensual\nBen\nCleo\n",
+                b"\t;,|",
+                true
+            ),
+            Some(b',')
+        );
+        assert_eq!(delimiter("Ana Torres\nCleo Park\n", b"\t;,|", true), None);
+        // A `.tsv` trusts only the tab.
+        assert_eq!(
+            delimiter("Ana Torres\nBen Okoro, Jr.\nCleo Park\n", b"\t", true),
+            None
+        );
+        // In a `.tsv`, the tab, even when a comma comes up more steadily.
+        assert_eq!(
+            delimiter("Chen, Maya\tMonthly\tx\nMarsh, Theo\tYearly\n", b"\t", true),
+            Some(b'\t')
+        );
+        // One name alone, with a comma: a name; with headings, a heading row.
+        assert_eq!(delimiter_txt("Ben Okoro, Jr.\n"), None);
+        assert_eq!(delimiter_txt("Name,How often\n"), Some(b','));
         // Every line has a comma and a tab: the tab.
         assert_eq!(
-            delimiter("Name\tNote\nChen, Maya\thi\nMarsh, Theo\tyo\n"),
-            b'\t'
+            delimiter_txt("Name\tNote\nChen, Maya\thi\nMarsh, Theo\tyo\n"),
+            Some(b'\t')
+        );
+        // A tab is never part of a name: one row, or a tab on fewer than half the rows, is enough.
+        assert_eq!(delimiter_txt("Ana Torres\tMonthly\n"), Some(b'\t'));
+        assert_eq!(delimiter_txt("Ana\tMonthly\nBen\nCleo\n"), Some(b'\t'));
+        // Nor is a semicolon or a bar.
+        assert_eq!(
+            delimiter_txt("Ana Torres;Monthly\nBen Okoro\nCleo Park\n"),
+            Some(b';')
+        );
+        assert_eq!(delimiter_txt("Ana Torres|Monthly\n"), Some(b'|'));
+        // A comma on every row still beats a semicolon in one note.
+        assert_eq!(
+            delimiter_txt("Name,Note\nAna,hi;there\nBen,yo\n"),
+            Some(b',')
+        );
+        // A first row of only separators doesn't hide the headings under it.
+        assert_eq!(
+            delimiter_txt(",,\nName,How often\nAna,Yearly\nBen\nCleo\nDan\n"),
+            Some(b',')
+        );
+        assert_eq!(
+            delimiter_txt("\"\",\"\"\nName,How often\nAna,Yearly\nBen\nCleo\nDan\n"),
+            Some(b',')
+        );
+        assert_eq!(rows(" , \nAna\n", b',', 20), vec!["Ana"]);
+        // In a `.txt`, a comma on every row beats a tab on one (a note with a tab in it).
+        assert_eq!(
+            delimiter_txt("Name,Note\nAna,hi\tthere\nBen,yo\n"),
+            Some(b',')
+        );
+        assert_eq!(
+            delimiter_txt("Name,Note\nAna,\"hi\tthere\"\nBen,yo\n"),
+            Some(b',')
         );
     }
 }
