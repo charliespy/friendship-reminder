@@ -719,7 +719,8 @@ fn delimiter(text: &str, trusted: &[u8]) -> Option<u8> {
     if text.trim().is_empty() {
         return None;
     }
-    let mut best = (0, None);
+    // A separator the file's name trusts comes before one it doesn't, then the higher score.
+    let mut best = ((false, 0), None);
     // Tab first: a tie (a TSV whose names have commas, "Chen, Maya") goes to it.
     for d in *b"\t;,|" {
         let rows = rows(text, d, 20);
@@ -739,8 +740,9 @@ fn delimiter(text: &str, trusted: &[u8]) -> Option<u8> {
             .map(|n| counts.iter().filter(|c| **c == n).count())
             .max()
             .unwrap_or(0);
-        if score > best.0 {
-            best = (score, Some(d));
+        let rank = (score > 0 && trusted.contains(&d), score);
+        if rank > best.0 {
+            best = (rank, Some(d));
         }
     }
     best.1
@@ -983,6 +985,11 @@ mod tests {
         assert_eq!(
             delimiter("Ana Torres\nBen Okoro, Jr.\nCleo Park\n", b"\t"),
             None
+        );
+        // In a `.tsv`, the tab, even when a comma comes up more steadily.
+        assert_eq!(
+            delimiter("Chen, Maya\tMonthly\tx\nMarsh, Theo\tYearly\n", b"\t"),
+            Some(b'\t')
         );
         // One name alone, with a comma: a name; with headings, a heading row.
         assert_eq!(delimiter_txt("Ben Okoro, Jr.\n"), None);
