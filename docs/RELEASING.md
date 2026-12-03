@@ -106,28 +106,15 @@ on `main` until then.
    ```
 
    It checks that the release isn't a draft, has exactly one `.dmg` for that version, shows
-   the same description as `CHANGELOG.md`, and has the update and a `latest.json` offering it (see
-   below). Then download the `.dmg`, open it, and check that
+   the same description as `CHANGELOG.md`. Then download the `.dmg`, open it, and check that
    Friendship Reminder starts.
 
 ## The Mac app's updates
 
-Installed copies of the Mac app update themselves from each release (`src-tauri/src/updates.rs`):
-they read the latest release's `latest.json` and install the update it points at, only when it is
-signed with the app's own key. The release workflow makes both: it builds the update
-(`Friendship-Reminder_X.Y.Z_universal.app.tar.gz`) signed with `TAURI_SIGNING_PRIVATE_KEY`, writes
-`latest.json` (`release.mjs updater`), and publishes them with the `.dmg`; `release:verify` checks
-them. Copies install an update only when its signature names the version `latest.json` offers
-(`requireSignedVersion`: `tauri build` writes `version:X.Y.Z` into the `.sig`), so an older build
-can't be passed off as a new one; `release.mjs updater` refuses a `.sig` without it. A tag pushed
-without the key set, or without the Developer ID secrets, fails, since installed copies couldn't take
-that release.
-
-**Once**, the maintainer makes the key with `scripts/updater-key.sh`: it keeps the private key in
-`~/.tauri/` and its password in the login Keychain, sets both repository secrets, and prints the
-public key for `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. Keep a copy of the private key
-and its password somewhere safe: without them, installed copies can't take updates any more, and
-everyone would have to download the next version by hand.
+The Mac app doesn't update itself (the Mac App Store, where it is moving, forbids apps that do):
+the App Store updates it. A release publishes only the `.dmg`; there is no update file, no
+`latest.json` and no updater signing key any more. (The `TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets are unused and can be deleted.)
 
 ## iPhone: a TestFlight build
 

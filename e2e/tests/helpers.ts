@@ -80,12 +80,6 @@ export async function setContactsAccess(
   expect(res.ok()).toBeTruthy();
 }
 
-/** A new version of the Mac app ready on GitHub, or none (null). Each reset starts with none. */
-export async function setUpdate(request: APIRequestContext, version: string | null) {
-  const res = await request.post(`${server}/__test/update`, { data: JSON.stringify(version), headers: JSON_HEADERS });
-  expect(res.ok()).toBeTruthy();
-}
-
 /** Whether the iPhone lets the app send notifications. Each reset starts at "allowed". */
 export async function setNotificationAccess(request: APIRequestContext, answer: "allowed" | "notAsked" | "denied") {
   const res = await request.post(`${server}/__test/notifications`, { data: JSON.stringify(answer), headers: JSON_HEADERS });

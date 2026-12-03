@@ -40,24 +40,6 @@ function release(...args) {
   });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
-/**
- * A made-up minisign public key or signature, base64-encoded as Tauri keeps them, from key `id`; a
- * signature made for `version`, as `tauri build` writes it into the trusted comment (none: null).
- */
-function minisign(kind, id, version = "0.1.0") {
-  const [comment, alg, size] = kind === "pub" ? ["minisign public key", "Ed", 32] : ["signature", "ED", 64];
-  const payload = Buffer.concat([Buffer.from(alg), Buffer.from(id, "hex"), Buffer.alloc(size, 1)]);
-  const trusted =
-    kind === "pub" ? "" : `trusted comment: timestamp:1\tfile:u.app.tar.gz${version ? `\tversion:${version}` : ""}\nAAAA\n`;
-  return Buffer.from(`untrusted comment: ${comment}\n${payload.toString("base64")}\n${trusted}`).toString("base64");
-}
-/** Sets the app's updater public key in the scratch repo's tauri.conf.json. */
-function setPubkey(id) {
-  const path = join(dir, "src-tauri/tauri.conf.json");
-  const conf = JSON.parse(readFileSync(path, "utf8"));
-  conf.plugins = { updater: { pubkey: minisign("pub", id), endpoints: ["https://example.com/latest.json"] } };
-  writeFileSync(path, JSON.stringify(conf, null, 2));
-}
 function commit(message) {
   sh("git", ["add", "-A"]);
   sh("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", message]);
@@ -69,16 +51,11 @@ beforeEach(() => {
   mkdirSync(join(dir, "scripts"));
   mkdirSync(join(dir, "src-tauri"));
   mkdirSync(join(dir, "bin"));
-  // It prints the release in gh.json, or latest.json when asked to download it.
-  writeFileSync(
-    join(dir, "bin", "gh"),
-    `#!/bin/sh\ncase "$*" in *download*) cat "${join(dir, "latest.json")}" ;; *) cat "${join(dir, "gh.json")}" ;; esac\n`,
-  );
+  // It prints the release in gh.json.
+  writeFileSync(join(dir, "bin", "gh"), `#!/bin/sh\ncat "${join(dir, "gh.json")}"\n`);
   chmodSync(join(dir, "bin", "gh"), 0o755);
   for (const f of ["scripts/release.mjs", "scripts/release-lib.mjs"]) cpSync(join(root, f), join(dir, f));
   for (const f of FILES) copyAt(f);
-  // A made-up updater key (this repo's own may be a placeholder until scripts/updater-key.sh runs).
-  setPubkey("0102030405060708");
   writeFileSync(join(dir, "CHANGELOG.md"), "# Changelog\n\n## [Unreleased]\n\n### Added\n- A new look.\n");
   commit("feat: first");
 });
@@ -149,37 +126,17 @@ describe("release.mjs", { timeout: 60_000 }, () => {
   it("verifies a published release against CHANGELOG.md at the tag", () => {
     release("plan", "--out", "notes.md");
     release("prepare", "0.1.0", "notes.md", "--date", "2026-11-19");
-    setPubkey("0102030405060708");
     commit("chore(release): v0.1.0 (#9)");
     sh("git", ["-c", "tag.gpgsign=false", "tag", "v0.1.0"]);
     const body = release("notes", "0.1.0").out;
     const dmg = { name: "Friendship.Reminder_0.1.0_universal.dmg", size: 9_000_000 };
-    // The update for installed copies, and latest.json offering it, signed with the app's key.
-    const update = { name: "Friendship-Reminder_0.1.0_universal.app.tar.gz", size: 9_000_000 };
-    const latest = { name: "latest.json", size: 600 };
-    const url = "https://github.com/o/r/releases/download/v0.1.0/Friendship-Reminder_0.1.0_universal.app.tar.gz";
-    const offers = (version, key = "0102030405060708") => {
-      const build = { signature: minisign("sig", key), url };
-      writeFileSync(
-        join(dir, "latest.json"),
-        JSON.stringify({ version, platforms: { "darwin-aarch64": build, "darwin-x86_64": build } }),
-      );
-    };
     const gh = (o) =>
       writeFileSync(
         join(dir, "gh.json"),
-        JSON.stringify({ tagName: "v0.1.0", isDraft: false, url: "u", body, assets: [dmg, update, latest], ...o }),
+        JSON.stringify({ tagName: "v0.1.0", isDraft: false, url: "u", body, assets: [dmg], ...o }),
       );
-    offers("0.1.0");
     gh({ body: body.replace(/\n/g, "\r\n") });
     expect(release("verify", "v0.1.0")).toMatchObject({ code: 0, err: "" });
-    offers("0.0.9");
-    expect(release("verify", "v0.1.0").err).toMatch(/latest\.json offers 0\.0\.9, not 0\.1\.0/);
-    offers("0.1.0", "ffffffffffffffff");
-    expect(release("verify", "v0.1.0").err).toMatch(/signed with key ffffffffffffffff, but tauri\.conf\.json's pubkey is key 0102030405060708/);
-    offers("0.1.0");
-    gh({ assets: [dmg] });
-    expect(release("verify", "v0.1.0").err).toMatch(/no Friendship-Reminder_0\.1\.0_universal\.app\.tar\.gz[\s\S]*no latest\.json/);
     gh({ body: "See CHANGELOG.md." });
     expect(release("verify", "v0.1.0").err).toMatch(/differs/);
     gh({ isDraft: true, assets: [] });
@@ -188,36 +145,6 @@ describe("release.mjs", { timeout: 60_000 }, () => {
     expect(r).toMatch(/exactly one \.dmg, found 0/);
     gh({ assets: [{ name: "Friendship.Reminder_0.0.9_universal.dmg", size: 10 }] });
     expect(release("verify", "v0.1.0").err).toMatch(/not named for 0\.1\.0[\s\S]*only 10 bytes/);
-  });
-  it("writes latest.json only for an update signed with the app's own key", () => {
-    writeFileSync(join(dir, "notes.md"), "### New\n\n- Updates.\n");
-    writeFileSync(join(dir, "u.app.tar.gz"), "the update");
-    writeFileSync(join(dir, "u.app.tar.gz.sig"), minisign("sig", "0102030405060708"));
-    mkdirSync(join(dir, "out"));
-    const args = ["updater", "v0.1.0", "--update", "u.app.tar.gz", "--notes", "notes.md", "--repo", "o/r", "--out", "out"];
-    // The placeholder: no key yet. Refused before the long build too (notes --check-files).
-    const path = join(dir, "src-tauri/tauri.conf.json");
-    const conf = JSON.parse(readFileSync(path, "utf8"));
-    writeFileSync(path, JSON.stringify({ ...conf, plugins: { updater: { pubkey: "REPLACE-ME", endpoints: [] } } }));
-    expect(release(...args).err).toMatch(/isn't a key \(run scripts\/updater-key\.sh\)/);
-    expect(release("notes", "0.1.0", "--check-files").err).toMatch(/isn't a key \(run scripts\/updater-key\.sh\)/);
-    setPubkey("ffffffffffffffff");
-    expect(release(...args).err).toMatch(/signed with key 0102030405060708, but tauri\.conf\.json's pubkey is key ffffffffffffffff/);
-    setPubkey("0102030405060708");
-    // Signed with no version, or another one: copies (requireSignedVersion) would refuse it.
-    writeFileSync(join(dir, "u.app.tar.gz.sig"), minisign("sig", "0102030405060708", null));
-    expect(release(...args).err).toMatch(/signed for no version, not 0\.1\.0/);
-    writeFileSync(join(dir, "u.app.tar.gz.sig"), minisign("sig", "0102030405060708", "0.0.9"));
-    expect(release(...args).err).toMatch(/signed for 0\.0\.9, not 0\.1\.0/);
-    writeFileSync(join(dir, "u.app.tar.gz.sig"), minisign("sig", "0102030405060708"));
-    expect(release(...args)).toMatchObject({ code: 0, err: "" });
-    // The update, under the name latest.json points at.
-    expect(readFileSync(join(dir, "out", "Friendship-Reminder_0.1.0_universal.app.tar.gz"), "utf8")).toBe("the update");
-    const m = JSON.parse(readFileSync(join(dir, "out", "latest.json"), "utf8"));
-    expect(m.version).toBe("0.1.0");
-    expect(m.platforms["darwin-x86_64"].url).toBe(
-      "https://github.com/o/r/releases/download/v0.1.0/Friendship-Reminder_0.1.0_universal.app.tar.gz",
-    );
   });
   it("bumps from the last tag, and refuses a version that doesn't go up", () => {
     sh("git", ["-c", "tag.gpgsign=false", "tag", "v0.1.0"]);

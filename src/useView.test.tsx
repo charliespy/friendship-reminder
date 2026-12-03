@@ -30,7 +30,6 @@ const VIEW: View = {
   unreadableFile: null,
   guideLeft: [],
   notificationsDeclined: false,
-  checkUpdates: true,
 };
 
 function Probe() {

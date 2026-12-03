@@ -31,7 +31,6 @@ function view(guide: Steps, people: Person[] = []): View {
     unreadableFile: null,
     guideLeft: (["signIn", "import", "ready"] as const).filter((step) => !guide[step]),
     notificationsDeclined: false,
-    checkUpdates: true,
   };
 }
 

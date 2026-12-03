@@ -53,16 +53,11 @@ app in your Apple ID settings under Sign in with Apple if you like.) The deletio
 account server's `delete-account` function (`supabase/functions/`), which holds the keys it needs;
 the app sends only your sign-in and Apple's code.
 
-### Updates (Mac)
+### Updates
 
-The Mac app looks for a new version of itself a moment after it opens and then once a day, unless
-you turn off **Check for updates automatically** in Settings › General (on that Mac). It asks
-GitHub for the latest release's `latest.json`, which says the newest version and where its update
-is; the request carries nothing about you or your list. When there's a new version, the app says
-so in the menu bar list and in Settings, and installs it only when you click **Install and
-Restart**. An update installs only if it is signed with the app's own key (its public half is in
-`src-tauri/tauri.conf.json`); anything else is refused. The iPhone app is updated through
-TestFlight (and later the App Store) instead.
+The app never downloads or installs anything by itself, and never asks anyone whether there's a
+new version. The Mac app is moving to the Mac App Store, which updates it as it does any other app;
+the iPhone app is updated through TestFlight (and later the App Store).
 
 ### Contacts
 

@@ -35,8 +35,6 @@ pub struct View {
     /// "Not now" was pressed twice on the offer to turn on notifications, on this device: it stays
     /// away (Settings still has the switch).
     pub notifications_declined: bool,
-    /// The Mac app looks for a new version of itself on its own (on this device).
-    pub check_updates: bool,
 }
 
 /// What a command answers its caller: the new view, and when the command made a change Undo can
@@ -472,7 +470,6 @@ impl App {
             settings: self.data.settings.clone(),
             guide_left: guide_left(&self.data.guide),
             notifications_declined: self.data.guide.notify_later >= 2,
-            check_updates: self.data.check_updates,
             unreadable_file: self.unreadable_file.as_ref().map(|p| {
                 // Shown in the app, where it may end up in a screenshot for a bug report.
                 crate::hide_home(&p.display().to_string(), crate::home_dir().as_deref())
@@ -700,10 +697,6 @@ impl App {
             "set_notifications" => {
                 let p: OnArgs = args(cmd, a)?;
                 d.set_notifications(p.on);
-            }
-            "set_check_updates" => {
-                let p: OnArgs = args(cmd, a)?;
-                d.check_updates = p.on;
             }
             _ => {
                 return Err(ApiError::new(
