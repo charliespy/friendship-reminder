@@ -432,6 +432,16 @@ fn signing_in_to_another_account_leaves_nothing_to_undo() {
     assert!(app.data().blocked.is_empty());
 }
 
+/// The names of the files next to the data file that are copies of the list labelled `label`
+/// (`friends.json.<label>-<n>`).
+fn copies_of(dir: &std::path::Path, label: &str) -> Vec<String> {
+    fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|name| name.contains(label))
+        .collect()
+}
+
 #[test]
 fn a_switch_of_account_that_couldnt_be_saved_keeps_undo_and_leaves_no_copy() {
     let dir = std::env::temp_dir().join(format!("friends-undo-test-{}-switch", std::process::id()));
@@ -460,11 +470,7 @@ fn a_switch_of_account_that_couldnt_be_saved_keeps_undo_and_leaves_no_copy() {
     }
     assert_eq!(app.data().people.len(), 1);
     // The data file still holds the list, so no copy of it is left next to it.
-    let copies: Vec<_> = fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|name| name.contains("other-account"))
-        .collect();
+    let copies = copies_of(&dir, "other-account");
     assert!(copies.is_empty(), "copies left: {copies:?}");
     // A copy could be saved all along, so the copies were made and removed again: the errors
     // above were the data file's.
@@ -475,15 +481,6 @@ fn a_switch_of_account_that_couldnt_be_saved_keeps_undo_and_leaves_no_copy() {
     undo(&mut app, token).unwrap();
     assert_eq!(schedule(app.data().person(id).unwrap()), schedule(&before));
     let _ = fs::remove_dir_all(&dir);
-}
-
-/// The names of the files next to the data file that are copies kept when signing out.
-fn signed_out_copies(dir: &std::path::Path) -> Vec<String> {
-    fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|name| name.contains("signed-out"))
-        .collect()
 }
 
 #[test]
@@ -520,7 +517,10 @@ fn a_sign_out_that_couldnt_be_saved_keeps_the_list_and_undo_and_leaves_no_copy()
     assert!(app.data().belongs_to(OWNER));
     assert!(app.has_unsent());
     // The data file still holds the list, so no copy of it is left next to it.
-    let copies = signed_out_copies(&dir);
+    let on_disk = App::open(Store::new(&path)).unwrap();
+    assert_eq!(on_disk.data().people, data_before.people);
+    assert!(on_disk.data().belongs_to(OWNER));
+    let copies = copies_of(&dir, "signed-out");
     assert!(copies.is_empty(), "copies left: {copies:?}");
     // A copy could be saved all along, so the copies were made and removed again: the errors
     // above were the data file's.
@@ -538,10 +538,12 @@ fn a_sign_out_that_couldnt_be_saved_keeps_the_list_and_undo_and_leaves_no_copy()
         .data()
         .people
         .is_empty());
-    assert_eq!(signed_out_copies(&dir), ["friends.json.signed-out-1"]);
+    assert_eq!(copies_of(&dir, "signed-out"), ["friends.json.signed-out-1"]);
     let copy = App::open(Store::new(dir.join("friends.json.signed-out-1"))).unwrap();
     let names: Vec<_> = copy.data().people.iter().map(|p| p.name.clone()).collect();
     assert_eq!(names, ["Ada", "Grace"]);
+    // The copy is the list as it was when signing out: Grace's Done taken back.
+    assert_eq!(schedule(copy.data().person(id).unwrap()), schedule(&before));
     let _ = fs::remove_dir_all(&dir);
 }
 
