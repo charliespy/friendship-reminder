@@ -23,18 +23,6 @@ const HEADING_ALIASES = {
   "good to know": "Good to know",
 };
 
-/**
- * What a user of an unsigned build needs to open it the first time. Wrapped like a hand-written
- * bullet in CHANGELOG.md (lines of at most 100 characters, the rest indented two spaces), so the
- * drafted notes need no rewrapping.
- */
-export const UNSIGNED_NOTE = [
-  "Friendship Reminder isn't signed with an Apple Developer ID yet, so macOS blocks the first",
-  "  launch. Open it once and click **Done**, then go to **System Settings → Privacy & Security**",
-  "  and click **Open Anyway** (the README has the details). On macOS 13 or 14, Control-click",
-  "  Friendship Reminder in Applications and choose **Open** instead.",
-].join("\n");
-
 const VERSION_RE = /^(\d+)\.(\d+)\.(\d+)$/;
 
 /** "1.2.3" -> [1, 2, 3]; throws on anything else (no pre-releases: this project doesn't use them). */
@@ -274,9 +262,8 @@ export function sentence(text) {
  *   unreleased: the body of the [Unreleased] section (may be empty).
  *   commits: parsed commits since the last release ([] before the first release, whose notes
  *     come from [Unreleased] alone).
- *   unsigned: add the note on opening an unsigned app.
  */
-export function draftNotes({ unreleased = "", commits = [], unsigned = true }) {
+export function draftNotes({ unreleased = "", commits = [] }) {
   const groups = parseSections(unreleased);
   for (const c of commits) {
     const section = sectionFor(c);
@@ -288,10 +275,6 @@ export function draftNotes({ unreleased = "", commits = [], unsigned = true }) {
   if (commits.some((c) => c.scope === "deps" && (c.type === "chore" || c.type === "build"))) {
     const line = "- Updated the libraries Friendship Reminder is built on.";
     if (!groups.Changed.includes(line)) groups.Changed.push(line);
-  }
-  // The note may already be there, wrapped anywhere (a bullet keeps its line breaks).
-  if (unsigned && !groups["Good to know"].some((l) => l.replace(/\s+/g, " ").includes("Open Anyway"))) {
-    groups["Good to know"].push(`- ${UNSIGNED_NOTE}`);
   }
   return renderSections(groups);
 }
@@ -524,4 +507,34 @@ export function setCargoLockVersion(text, name, version) {
   const re = new RegExp(`(\\[\\[package\\]\\]\\nname = "${name.replace(/[-.]/g, "\\$&")}"\\nversion = ")[^"]*(")`);
   if (!re.test(text)) throw new Error(`Cargo.lock has no package "${name}"`);
   return text.replace(re, `$1${version}$2`);
+}
+
+/**
+ * A release's notes as the App Store shows them (What's New, TestFlight's What to Test): plain
+ * text, so the headings become plain lines, bullets (nested ones too) "•", and bold, italics,
+ * code and links just their words.
+ */
+export function plainNotes(body) {
+  const groups = parseSections(body);
+  const words = (text) => {
+    // Code first, so the marks inside it stay as they are.
+    const code = [];
+    let t = text.replace(/`([^`]+)`/g, (_, c) => `\uE000${code.push(c) - 1}\uE000`);
+    t = t
+      .replace(/\s*\n\s*/g, " ")
+      .replace(/!?\[([^\]]+)\]\((?:[^()\s]|\([^()\s]*\))*\)/g, "$1")
+      .replace(/<((?:https?|mailto):[^>\s]+)>/g, "$1")
+      .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+      .replace(/(^|[^\w*])([*_])(?=\S)(.+?)(?<=\S)\2(?![\w*])/g, "$1$3")
+      .replace(/\uE000(\d+)\uE000/g, (_, i) => code[Number(i)]);
+    return t.trim();
+  };
+  // A bullet with nested ones under it: each becomes its own line.
+  const bullets = (entry) =>
+    entry
+      .split(/\n(?=\s*[-*+]\s)/)
+      .map((b) => `${/^\s+[-*+]\s/.test(b) ? "  " : ""}• ${words(b.replace(/^\s*[-*+]\s+/, ""))}`);
+  return SECTIONS.filter((s) => groups[s].length)
+    .map((s) => `${s}\n${groups[s].flatMap(bullets).join("\n")}`)
+    .join("\n\n");
 }

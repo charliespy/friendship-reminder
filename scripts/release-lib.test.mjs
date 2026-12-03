@@ -16,12 +16,12 @@ import {
   nextRelease,
   parseCommit,
   parseSections,
+  plainNotes,
   sectionBody,
   sentence,
   setCargoLockVersion,
   setCargoTomlVersion,
   setJsonVersion,
-  UNSIGNED_NOTE,
   unreleasedLinesMissing,
 } from "./release-lib.mjs";
 
@@ -178,7 +178,6 @@ describe("draftNotes", () => {
         c("chore(deps-dev): bump vitest"),
         c("refactor!: new data file format"),
       ],
-      unsigned: false,
     });
     expect(notes).toBe(
       [
@@ -198,9 +197,9 @@ describe("draftNotes", () => {
       ].join("\n"),
     );
     // Build and test tools alone don't change the app.
-    expect(draftNotes({ commits: [c("chore(deps-dev): bump vitest")], unsigned: false })).not.toContain("libraries");
+    expect(draftNotes({ commits: [c("chore(deps-dev): bump vitest")] })).not.toContain("libraries");
   });
-  it("keeps what is under [Unreleased], mapping old headings, and adds the unsigned note once", () => {
+  it("keeps what is under [Unreleased], mapping old headings", () => {
     const unreleased = "### Added\n- A new look.\n- Tests,\n  run on every PR.\n\n### Removed\n- An old button.\n";
     const notes = draftNotes({ unreleased, commits: [c("feat: a new look")] });
     const groups = parseSections(notes);
@@ -210,23 +209,7 @@ describe("draftNotes", () => {
       "* Removed: A star bullet.",
       "- Removed: Not a bullet.",
     ]);
-    expect(groups["Good to know"]).toEqual([`- ${UNSIGNED_NOTE}`]);
-    expect(parseSections(draftNotes({ unreleased: notes }))["Good to know"]).toHaveLength(1);
-  });
-  it("writes the unsigned note wrapped, with the steps for macOS 13 and 14 too", () => {
-    const notes = draftNotes({ commits: [c("fix: a bug")] });
-    const bullet = `- ${UNSIGNED_NOTE}`;
-    expect(notes).toContain(bullet);
-    for (const line of bullet.split("\n")) expect(line.length).toBeLessThanOrEqual(100);
-    expect(bullet.split("\n").length).toBeGreaterThan(1);
-    expect(bullet.split("\n").slice(1).every((l) => l.startsWith("  ") && !l.startsWith("   "))).toBe(true);
-    expect(UNSIGNED_NOTE).toContain("**Open Anyway**");
-    expect(UNSIGNED_NOTE.replace(/\s+/g, " ")).toContain(
-      "On macOS 13 or 14, Control-click Friendship Reminder in Applications and choose **Open** instead.",
-    );
-    // A note rewrapped by hand, with "Open Anyway" split across lines, isn't added again.
-    const rewrapped = "### Good to know\n- Unsigned: click **Open\n  Anyway** in Privacy & Security.\n";
-    expect(parseSections(draftNotes({ unreleased: rewrapped }))["Good to know"]).toHaveLength(1);
+    expect(groups["Good to know"]).toEqual([]);
   });
   it("writes sentences", () => {
     expect(sentence("add x")).toBe("Add x.");
@@ -329,7 +312,7 @@ Intro.
     expect(unreleasedLinesMissing(odd, draftNotes({ unreleased: odd }))).toEqual([]);
     // A bullet with a second, indented paragraph, drafted without changes.
     const para = "### Added\n- Item one.\n\n  More about item one.\n- Item two.\n";
-    const drafted = draftNotes({ unreleased: para, unsigned: false });
+    const drafted = draftNotes({ unreleased: para });
     expect(drafted).toBe("### New\n\n- Item one.\n\n  More about item one.\n- Item two.");
     expect(unreleasedLinesMissing(para, drafted)).toEqual([]);
   });
@@ -376,5 +359,35 @@ describe("version files", () => {
     expect(out).toContain('name = "friends"\nversion = "9.8.7"\n');
     expect(changedLines(lock, out)).toEqual(['version = "9.8.7"']);
     expect(() => setCargoLockVersion(lock, "nope", "1.0.0")).toThrow(/no package/);
+  });
+});
+
+describe("plainNotes", () => {
+  it("keeps marks inside code, drops italics and autolinks, and splits nested bullets", () => {
+    const body = "### New\n\n- A *new* look, see <https://x.y> and [docs](https://e.com/a_(b)).\n  - nested\n- `a **b**`";
+    expect(plainNotes(body)).toBe("New\n• A new look, see https://x.y and docs.\n  • nested\n• a **b**");
+  });
+  it("turns the notes into the App Store's plain text", () => {
+    const body = [
+      "### New",
+      "",
+      "- Add people from a file: **Add from a file…** reads a spreadsheet (CSV, Excel or",
+      "  OpenDocument) or a plain list.",
+      "- See [the guide](https://example.com/guide) and `Settings`.",
+      "",
+      "### Fixed",
+      "",
+      "- Undo keeps working.",
+    ].join("\n");
+    expect(plainNotes(body)).toBe(
+      [
+        "New",
+        "• Add people from a file: Add from a file… reads a spreadsheet (CSV, Excel or OpenDocument) or a plain list.",
+        "• See the guide and Settings.",
+        "",
+        "Fixed",
+        "• Undo keeps working.",
+      ].join("\n"),
+    );
   });
 });

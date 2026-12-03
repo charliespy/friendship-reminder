@@ -135,13 +135,14 @@ While the version is `0.x`, a breaking change bumps the minor (0.4.2 → 0.5.0).
 is `v0.1.0`.
 
 **Release notes**: each release's section in [CHANGELOG.md](CHANGELOG.md) is also its description
-on GitHub Releases, word for word. It is short and in plain words, under **New**, **Fixed**,
+in the App Store (its What's New), in plain text. It is short and in plain words, under **New**, **Fixed**,
 **Changed** and **Good to know**. You may add a line under `## [Unreleased]` in your PR for a change
 users will notice; the person releasing turns it, and the PR titles since the last release, into the
 notes.
 
-**Tags**: only `vX.Y.Z` release tags are pushed to this repository. Pushing one runs the release
-workflow, which builds the app and publishes the release.
+**Tags**: only `vX.Y.Z` release tags are pushed to this repository, on the release PR's merge
+commit. The maintainer builds that commit and sends it to the App Store
+([docs/RELEASING.md](docs/RELEASING.md)).
 
 ## Code of conduct
 
