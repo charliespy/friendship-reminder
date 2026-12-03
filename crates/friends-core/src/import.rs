@@ -613,8 +613,9 @@ fn cells(file_name: &str, bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
         .unwrap_or_default();
     match kind.as_str() {
         "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => workbook(bytes),
-        "csv" | "tsv" | "tab" => text(bytes, true),
-        "txt" | "text" => text(bytes, false),
+        "csv" => text(bytes, b"\t;,|"),
+        "tsv" | "tab" => text(bytes, b"\t"),
+        "txt" | "text" => text(bytes, b""),
         "numbers" => unreadable(
             "Numbers files can't be read. In Numbers, choose File › Export To › CSV, then pick that file.",
         ),
@@ -629,7 +630,7 @@ fn cells(file_name: &str, bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
         _ if bytes.contains(&0) && !bytes.starts_with(&[0xFF, 0xFE]) && !bytes.starts_with(&[0xFE, 0xFF]) => {
             unreadable("Pick a CSV or Excel file.")
         }
-        _ => text(bytes, false),
+        _ => text(bytes, b""),
     }
 }
 
@@ -676,9 +677,9 @@ fn text_cell(s: &str) -> Cell {
 }
 
 /// A text file: CSV, TSV, or one name per line, in UTF-8, UTF-16 (as Excel's "Unicode Text"
-/// saves) or, failing those, Windows' Western encoding (as Excel on Windows saves CSV). `columns`
-/// when the file's name says it has columns (`.csv`, `.tsv`).
-fn text(bytes: &[u8], columns: bool) -> Result<Vec<Vec<Cell>>, Unreadable> {
+/// saves) or, failing those, Windows' Western encoding (as Excel on Windows saves CSV). `trusted`:
+/// the separators the file's name says it has columns split by (`.csv`, `.tsv`).
+fn text(bytes: &[u8], trusted: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
     let decoded = if let Some((encoding, bom)) = encoding_rs::Encoding::for_bom(bytes) {
         encoding.decode_without_bom_handling(&bytes[bom..]).0
     } else if let Ok(s) = std::str::from_utf8(bytes) {
@@ -692,7 +693,7 @@ fn text(bytes: &[u8], columns: bool) -> Result<Vec<Vec<Cell>>, Unreadable> {
         return unreadable("Pick a CSV or Excel file.");
     }
     // One column: a separator the text can't hold (it has no NUL, checked above).
-    let delimiter = delimiter(&decoded, columns).unwrap_or(b'\0');
+    let delimiter = delimiter(&decoded, trusted).unwrap_or(b'\0');
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
@@ -710,10 +711,11 @@ fn text(bytes: &[u8], columns: bool) -> Result<Vec<Vec<Cell>>, Unreadable> {
 
 /// What separates the columns: the one of comma, semicolon (as Excel saves CSV where a comma is the
 /// decimal point), tab and bar that comes up the same number of times on the most rows. A list with
-/// none of them has one column. Unless the file says it has `columns` (a `.csv`), a separator counts
-/// only when it is on more than half the rows or splits the first row into headings the app knows:
-/// in a list of names where only a few have a comma ("Ben Okoro, Jr."), it is part of the names.
-fn delimiter(text: &str, columns: bool) -> Option<u8> {
+/// none of them has one column. Unless the file's name says it is `trusted` (a comma in a `.csv`, a
+/// tab in a `.tsv`), a separator counts only when it is on more than half the rows (and at least two)
+/// or splits the first row into headings the app knows: in a list of names where only a few have a
+/// comma ("Ben Okoro, Jr."), it is part of the names.
+fn delimiter(text: &str, trusted: &[u8]) -> Option<u8> {
     if text.trim().is_empty() {
         return None;
     }
@@ -728,7 +730,7 @@ fn delimiter(text: &str, columns: bool) -> Option<u8> {
         let on = counts.iter().filter(|c| **c > 0).count();
         let headings = row_cells(first, d);
         let headed = headings.len() > 1 && headings.iter().any(|h| heading(h) != Heading::Other);
-        if !columns && on * 2 <= rows.len() && !headed {
+        if !trusted.contains(&d) && (on < 2 || on * 2 <= rows.len()) && !headed {
             continue;
         }
         let top = counts.iter().copied().max().unwrap_or(0);
@@ -906,7 +908,7 @@ mod tests {
 
     /// The separator of a `.txt` file, which may be a list of names.
     fn delimiter_txt(text: &str) -> Option<u8> {
-        delimiter(text, false)
+        delimiter(text, b"")
     }
 
     #[test]
@@ -973,10 +975,18 @@ mod tests {
         assert_eq!(delimiter_txt("\n \r\n"), None);
         // A `.csv` has columns: one comma is enough, whatever the headings.
         assert_eq!(
-            delimiter("Nombre,Frecuencia\nAna,mensual\nBen\nCleo\n", true),
+            delimiter("Nombre,Frecuencia\nAna,mensual\nBen\nCleo\n", b"\t;,|"),
             Some(b',')
         );
-        assert_eq!(delimiter("Ana Torres\nCleo Park\n", true), None);
+        assert_eq!(delimiter("Ana Torres\nCleo Park\n", b"\t;,|"), None);
+        // A `.tsv` trusts only the tab.
+        assert_eq!(
+            delimiter("Ana Torres\nBen Okoro, Jr.\nCleo Park\n", b"\t"),
+            None
+        );
+        // One name alone, with a comma: a name; with headings, a heading row.
+        assert_eq!(delimiter_txt("Ben Okoro, Jr.\n"), None);
+        assert_eq!(delimiter_txt("Name,How often\n"), Some(b','));
         // Every line has a comma and a tab: the tab.
         assert_eq!(
             delimiter_txt("Name\tNote\nChen, Maya\thi\nMarsh, Theo\tyo\n"),
