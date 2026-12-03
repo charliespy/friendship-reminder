@@ -70,6 +70,13 @@ fn a_tab_separated_text_file_has_columns() {
     assert_eq!(file.people[0].frequency_days, 365);
     let file = read_text("friends", "Ana\tYearly\nBen\nCleo\n");
     assert_eq!(names(&file), ["Ana", "Ben", "Cleo"]);
+    // A comma on every row still beats a tab in one note.
+    let file = read_text(
+        "friends.txt",
+        "Name,How often\nAna,Yearly\tok\nBen,Monthly\n",
+    );
+    assert_eq!(names(&file), ["Ana", "Ben"]);
+    assert_eq!(file.frequency_column.as_deref(), Some("How often"));
 }
 
 #[test]
@@ -81,6 +88,9 @@ fn an_empty_top_row_doesnt_hide_the_headings() {
     assert_eq!(names(&file), ["Ana", "Ben", "Cleo", "Dan"]);
     assert_eq!(file.frequency_column.as_deref(), Some("How often"));
     assert_eq!(file.people[0].frequency_days, 365);
+    // Rows of nothing but separators: an empty file.
+    assert_eq!(error("friends.csv", b",,\n,,\n"), "That file is empty.");
+    assert_eq!(error("friends.txt", b",,\n\t\n"), "That file is empty.");
 }
 
 #[test]

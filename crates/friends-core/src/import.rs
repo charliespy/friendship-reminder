@@ -613,10 +613,10 @@ fn cells(file_name: &str, bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
         .unwrap_or_default();
     match kind.as_str() {
         "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => workbook(bytes),
-        "csv" => text(bytes, b"\t;,|"),
-        "tsv" | "tab" => text(bytes, b"\t"),
+        "csv" => text(bytes, b"\t;,|", true),
+        "tsv" | "tab" => text(bytes, b"\t", true),
         // A tab is never part of a name: Excel's "Text (Tab delimited)" saves a `.txt`.
-        "txt" | "text" => text(bytes, b"\t"),
+        "txt" | "text" => text(bytes, b"\t", false),
         "numbers" => unreadable(
             "Numbers files can't be read. In Numbers, choose File › Export To › CSV, then pick that file.",
         ),
@@ -631,7 +631,7 @@ fn cells(file_name: &str, bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
         _ if bytes.contains(&0) && !bytes.starts_with(&[0xFF, 0xFE]) && !bytes.starts_with(&[0xFE, 0xFF]) => {
             unreadable("Pick a CSV or Excel file.")
         }
-        _ => text(bytes, b"\t"),
+        _ => text(bytes, b"\t", false),
     }
 }
 
@@ -679,9 +679,9 @@ fn text_cell(s: &str) -> Cell {
 
 /// A text file: CSV, TSV, or one name per line, in UTF-8, UTF-16 (as Excel's "Unicode Text"
 /// saves) or, failing those, Windows' Western encoding (as Excel on Windows saves CSV). `trusted`:
-/// the separators the file's name says it has columns split by (`.csv`, `.tsv`), or that are never
-/// part of a name (a tab).
-fn text(bytes: &[u8], trusted: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
+/// the separators that always count, because the file's name says its columns are split by them
+/// (`named`: a `.csv`, a `.tsv`) or because they are never part of a name (a tab in a `.txt`).
+fn text(bytes: &[u8], trusted: &[u8], named: bool) -> Result<Vec<Vec<Cell>>, Unreadable> {
     let decoded = if let Some((encoding, bom)) = encoding_rs::Encoding::for_bom(bytes) {
         encoding.decode_without_bom_handling(&bytes[bom..]).0
     } else if let Ok(s) = std::str::from_utf8(bytes) {
@@ -695,7 +695,7 @@ fn text(bytes: &[u8], trusted: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
         return unreadable("Pick a CSV or Excel file.");
     }
     // One column: a separator the text can't hold (it has no NUL, checked above).
-    let delimiter = delimiter(&decoded, trusted).unwrap_or(b'\0');
+    let delimiter = delimiter(&decoded, trusted, named).unwrap_or(b'\0');
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
@@ -712,21 +712,27 @@ fn text(bytes: &[u8], trusted: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
 }
 
 /// What separates the columns: the one of comma, semicolon (as Excel saves CSV where a comma is the
-/// decimal point), tab and bar that comes up the same number of times on the most rows, a separator
-/// the file's name trusts first. A list with none of them has one column. Unless it is `trusted` (a
-/// comma in a `.csv`, a tab anywhere but in a `.csv`'s list), a separator counts only when it is on more than half the rows (and at least two)
-/// or splits the first row into headings the app knows: in a list of names where only a few have a
-/// comma ("Ben Okoro, Jr."), it is part of the names.
-fn delimiter(text: &str, trusted: &[u8]) -> Option<u8> {
+/// decimal point), tab and bar that comes up the same number of times on the most rows, and when the
+/// file's name says which (`named`), a `trusted` one first. A list with none of them has one column.
+/// Unless it is `trusted` (every separator in a `.csv`, only the tab elsewhere), a separator counts
+/// only when it is on more than half the rows (and at least two) or splits the first row into
+/// headings the app knows: in a list of names where only a few have a comma ("Ben Okoro, Jr."), it
+/// is part of the names.
+fn delimiter(text: &str, trusted: &[u8], named: bool) -> Option<u8> {
     if text.trim().is_empty() {
         return None;
     }
-    // A separator the file's name trusts comes before one it doesn't, then the higher score.
+    // A separator the file's name trusts comes before one it doesn't, then the higher score. A tab
+    // in a `.txt` always counts, but a comma on more rows still beats it.
     let mut best = ((false, 0), None);
     // Tab first: a tie (a TSV whose names have commas, "Chen, Maya") goes to it.
     for d in *b"\t;,|" {
         let rows = rows(text, d, 20);
         let Some(first) = rows.first() else {
+            // Nothing but separators: no names, so the file is empty.
+            if text.contains(char::from(d)) {
+                return Some(d);
+            }
             continue;
         };
         let counts: Vec<usize> = rows.iter().map(|r| row_cells(r, d).len() - 1).collect();
@@ -742,7 +748,7 @@ fn delimiter(text: &str, trusted: &[u8]) -> Option<u8> {
             .map(|n| counts.iter().filter(|c| **c == n).count())
             .max()
             .unwrap_or(0);
-        let rank = (score > 0 && trusted.contains(&d), score);
+        let rank = (score > 0 && named && trusted.contains(&d), score);
         if rank > best.0 {
             best = (rank, Some(d));
         }
@@ -924,7 +930,7 @@ mod tests {
 
     /// The separator of a `.txt` file, which may be a list of names, or a tab-separated export.
     fn delimiter_txt(text: &str) -> Option<u8> {
-        delimiter(text, b"\t")
+        delimiter(text, b"\t", false)
     }
 
     #[test]
@@ -991,18 +997,22 @@ mod tests {
         assert_eq!(delimiter_txt("\n \r\n"), None);
         // A `.csv` has columns: one comma is enough, whatever the headings.
         assert_eq!(
-            delimiter("Nombre,Frecuencia\nAna,mensual\nBen\nCleo\n", b"\t;,|"),
+            delimiter(
+                "Nombre,Frecuencia\nAna,mensual\nBen\nCleo\n",
+                b"\t;,|",
+                true
+            ),
             Some(b',')
         );
-        assert_eq!(delimiter("Ana Torres\nCleo Park\n", b"\t;,|"), None);
+        assert_eq!(delimiter("Ana Torres\nCleo Park\n", b"\t;,|", true), None);
         // A `.tsv` trusts only the tab.
         assert_eq!(
-            delimiter("Ana Torres\nBen Okoro, Jr.\nCleo Park\n", b"\t"),
+            delimiter("Ana Torres\nBen Okoro, Jr.\nCleo Park\n", b"\t", true),
             None
         );
         // In a `.tsv`, the tab, even when a comma comes up more steadily.
         assert_eq!(
-            delimiter("Chen, Maya\tMonthly\tx\nMarsh, Theo\tYearly\n", b"\t"),
+            delimiter("Chen, Maya\tMonthly\tx\nMarsh, Theo\tYearly\n", b"\t", true),
             Some(b'\t')
         );
         // One name alone, with a comma: a name; with headings, a heading row.
@@ -1026,5 +1036,14 @@ mod tests {
             Some(b',')
         );
         assert_eq!(rows(" , \nAna\n", b',', 20), vec!["Ana"]);
+        // In a `.txt`, a comma on every row beats a tab on one (a note with a tab in it).
+        assert_eq!(
+            delimiter_txt("Name,Note\nAna,hi\tthere\nBen,yo\n"),
+            Some(b',')
+        );
+        assert_eq!(
+            delimiter_txt("Name,Note\nAna,\"hi\tthere\"\nBen,yo\n"),
+            Some(b',')
+        );
     }
 }
