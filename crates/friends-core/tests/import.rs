@@ -61,6 +61,44 @@ fn a_plain_list_one_name_per_line() {
 }
 
 #[test]
+fn a_comma_in_one_name_doesnt_make_a_list_of_names_a_spreadsheet() {
+    let file = read_text("names.txt", "Ana Torres\nBen Okoro, Jr.\nCleo Park\n");
+    assert_eq!(names(&file), ["Ana Torres", "Ben Okoro, Jr.", "Cleo Park"]);
+    assert!(file.name_choices.is_empty());
+    assert_eq!(file.frequency_column, None);
+    // A separator in headings the app knows, or on more than half the rows, still separates
+    // columns: a CSV where only some rows have a second column, and a TSV whose names hold commas.
+    let file = read_text(
+        "friends.csv",
+        "Name,How often\nAna Torres,Yearly\nBen Okoro\nCleo Park\n",
+    );
+    assert_eq!(names(&file), ["Ana Torres", "Ben Okoro", "Cleo Park"]);
+    assert_eq!(file.frequency_column.as_deref(), Some("How often"));
+    assert_eq!(file.people[0].frequency_days, 365);
+    let file = read_text(
+        "friends.tsv",
+        "Name\tHow often\nOkoro, Ben\tYearly\nCleo Park\tMonthly\n",
+    );
+    assert_eq!(names(&file), ["Okoro, Ben", "Cleo Park"]);
+    assert_eq!(file.people[0].frequency_days, 365);
+    // Headings the app knows say it's a spreadsheet, even when no other row has a comma.
+    let file = read_text(
+        "friends.csv",
+        "Name,Email\nAna Torres\nBen Okoro\nCleo Park\n",
+    );
+    assert_eq!(names(&file), ["Ana Torres", "Ben Okoro", "Cleo Park"]);
+    // An address over two lines, in quotes, is one row.
+    let file = read_text(
+        "friends.csv",
+        "Name,Address,How often\n\
+         Ana Torres,\"1 Main St\nSpringfield\",Yearly\n\
+         Ben Okoro,\"2 Oak Ave\nRiverside\",Monthly\n",
+    );
+    assert_eq!(names(&file), ["Ana Torres", "Ben Okoro"]);
+    assert_eq!(file.people[0].frequency_days, 365);
+}
+
+#[test]
 fn a_csv_with_headings() {
     let file = read_text(
         "friends.csv",

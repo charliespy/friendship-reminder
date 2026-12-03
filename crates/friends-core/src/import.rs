@@ -689,7 +689,8 @@ fn text(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
     if decoded.contains('\0') {
         return unreadable("Pick a CSV or Excel file.");
     }
-    let delimiter = delimiter(&decoded);
+    // One column: a separator the text can't hold (it has no NUL, checked above).
+    let delimiter = delimiter(&decoded).unwrap_or(b'\0');
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
@@ -706,48 +707,90 @@ fn text(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
 }
 
 /// What separates the columns: the one of comma, semicolon (as Excel saves CSV where a comma is the
-/// decimal point), tab and bar that comes up the same number of times on the most lines. A list
-/// with none of them has one column.
-fn delimiter(text: &str) -> u8 {
-    let lines: Vec<&str> = text
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .take(20)
-        .collect();
-    let mut best = (0, b',');
+/// decimal point), tab and bar that comes up the same number of times on the most rows, among those
+/// that are on more than half the rows, or that split the first row into headings the app knows. A
+/// list with none of them has one column, and so does a list of names where only a few have a comma
+/// ("Ben Okoro, Jr.").
+fn delimiter(text: &str) -> Option<u8> {
+    let rows = rows(text, 20);
+    let first = rows.first()?;
+    let mut best = (0, None);
     // Tab first: a tie (a TSV whose names have commas, "Chen, Maya") goes to it.
     for d in *b"\t;,|" {
-        let counts: Vec<usize> = lines.iter().map(|l| outside_quotes(l, d)).collect();
-        let Some(&top) = counts.iter().max() else {
-            continue;
-        };
-        if top == 0 {
+        let counts: Vec<usize> = rows
+            .iter()
+            .map(|r| outside_quotes(r, d).len() - 1)
+            .collect();
+        let on = counts.iter().filter(|c| **c > 0).count();
+        let headings = outside_quotes(first, d);
+        let headed = headings.len() > 1 && headings.iter().any(|h| heading(h) != Heading::Other);
+        if on * 2 <= rows.len() && !headed {
             continue;
         }
-        // The lines that have the most common non-zero count.
+        let top = counts.iter().copied().max().unwrap_or(0);
+        // The rows that have the most common non-zero count.
         let score = (1..=top)
             .map(|n| counts.iter().filter(|c| **c == n).count())
             .max()
             .unwrap_or(0);
         if score > best.0 {
-            best = (score, d);
+            best = (score, Some(d));
         }
     }
     best.1
 }
 
-/// How many times `d` comes up in `line` outside quotes.
-fn outside_quotes(line: &str, d: u8) -> usize {
+/// The first `most` rows of `text` that aren't blank: its lines (ending in a line feed, a carriage
+/// return or both), except that a line break inside quotes (an address or a note over several
+/// lines) doesn't end a row.
+fn rows(text: &str, most: usize) -> Vec<&str> {
+    let mut rows = Vec::new();
     let mut quoted = false;
-    let mut n = 0;
-    for b in line.bytes() {
-        if b == b'"' {
+    let mut start = 0;
+    let bytes = text.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'"' && (quoted || opens(bytes, start, i, b"\t;,|")) {
             quoted = !quoted;
-        } else if b == d && !quoted {
-            n += 1;
+        } else if (b == b'\n' || b == b'\r') && !quoted {
+            let row = &text[start..i];
+            start = i + 1;
+            if !row.trim().is_empty() {
+                rows.push(row);
+                if rows.len() == most {
+                    return rows;
+                }
+            }
         }
     }
-    n
+    let row = &text[start..];
+    if !row.trim().is_empty() {
+        rows.push(row);
+    }
+    rows
+}
+
+/// `row` split at each `d` outside quotes.
+fn outside_quotes(row: &str, d: u8) -> Vec<&str> {
+    let mut quoted = false;
+    let mut cells = Vec::new();
+    let mut start = 0;
+    let bytes = row.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'"' && (quoted || opens(bytes, 0, i, &[d])) {
+            quoted = !quoted;
+        } else if b == d && !quoted {
+            cells.push(&row[start..i]);
+            start = i + 1;
+        }
+    }
+    cells.push(&row[start..]);
+    cells
+}
+
+/// Whether a quote at `i` opens a quoted cell: it starts the row (which starts at `row`) or comes
+/// right after a separator, as a CSV reader takes it. A quote inside a cell (`Dr. "Ana"`) doesn't.
+fn opens(bytes: &[u8], row: usize, i: usize, separators: &[u8]) -> bool {
+    i == row || separators.contains(&bytes[i - 1])
 }
 
 #[cfg(test)]
@@ -851,16 +894,44 @@ mod tests {
 
     #[test]
     fn delimiters() {
-        assert_eq!(delimiter("Name,How often\nMaya,Monthly\n"), b',');
-        assert_eq!(delimiter("Name;How often\nMaya;Monthly\n"), b';');
-        assert_eq!(delimiter("Name\tHow often\nMaya\tMonthly\n"), b'\t');
+        assert_eq!(delimiter("Name,How often\nMaya,Monthly\n"), Some(b','));
+        assert_eq!(delimiter("Name;How often\nMaya;Monthly\n"), Some(b';'));
+        assert_eq!(delimiter("Name\tHow often\nMaya\tMonthly\n"), Some(b'\t'));
         // A comma inside quotes isn't a column.
-        assert_eq!(delimiter("Name;Note\n\"Chen, Maya\";hi\n"), b';');
-        assert_eq!(delimiter("Maya Chen\nTheo Marsh\n"), b',');
+        assert_eq!(delimiter("Name;Note\n\"Chen, Maya\";hi\n"), Some(b';'));
+        assert_eq!(delimiter("Maya Chen\nTheo Marsh\n"), None);
+        // A comma on a few lines is part of a name; on more than half, or in headings, a column.
+        assert_eq!(delimiter("Ana Torres\nBen Okoro, Jr.\nCleo Park\n"), None);
+        assert_eq!(delimiter("Ana Torres\nBen Okoro, Jr.\n"), None);
+        assert_eq!(delimiter("Ben Okoro, Jr.\nAna Torres\nCleo Park\n"), None);
+        assert_eq!(delimiter("Name,Email\nAna Torres\nBen Okoro\n"), Some(b','));
+        assert_eq!(
+            delimiter("Ana,ana@example.com\nBen,ben@example.com,555\nCleo\n"),
+            Some(b',')
+        );
+        // A line break inside quotes doesn't end a row.
+        assert_eq!(
+            delimiter("Ana Torres,\"1 Main St\nSpringfield\",Yearly\nBen Okoro,\"2 Oak Ave\nRiverside\",Monthly\nCleo,,\n"),
+            Some(b',')
+        );
+        // Lines that end in a carriage return alone, as old Excel for Mac saves them.
+        assert_eq!(delimiter("Ana Torres\rBen Okoro, Jr.\rCleo Park\r"), None);
+        assert_eq!(delimiter("Ana,monthly\rBen,yearly\r"), Some(b','));
+        // A quote inside a cell doesn't hide the commas after it.
+        assert_eq!(
+            delimiter("Dr. \"Ana Torres,Monthly\nBen Okoro,Yearly\nCleo Park,Monthly\n"),
+            Some(b',')
+        );
+        // On exactly half the rows, with no headings: part of the names.
+        assert_eq!(
+            delimiter("Ana Torres, monthly\nBen Okoro, yearly\nCleo Park\nDan Lee\n"),
+            None
+        );
+        assert_eq!(delimiter(""), None);
         // Every line has a comma and a tab: the tab.
         assert_eq!(
             delimiter("Name\tNote\nChen, Maya\thi\nMarsh, Theo\tyo\n"),
-            b'\t'
+            Some(b'\t')
         );
     }
 }
