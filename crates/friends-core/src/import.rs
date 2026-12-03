@@ -710,8 +710,8 @@ fn text(bytes: &[u8], trusted: &[u8]) -> Result<Vec<Vec<Cell>>, Unreadable> {
 }
 
 /// What separates the columns: the one of comma, semicolon (as Excel saves CSV where a comma is the
-/// decimal point), tab and bar that comes up the same number of times on the most rows. A list with
-/// none of them has one column. Unless the file's name says it is `trusted` (a comma in a `.csv`, a
+/// decimal point), tab and bar that comes up the same number of times on the most rows, a separator
+/// the file's name trusts first. A list with none of them has one column. Unless the file's name says it is `trusted` (a comma in a `.csv`, a
 /// tab in a `.tsv`), a separator counts only when it is on more than half the rows (and at least two)
 /// or splits the first row into headings the app knows: in a list of names where only a few have a
 /// comma ("Ben Okoro, Jr."), it is part of the names.
