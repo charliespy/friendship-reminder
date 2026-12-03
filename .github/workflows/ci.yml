@@ -71,7 +71,9 @@ jobs:
 
   e2e:
     name: End-to-end (Playwright, WebKit)
-    runs-on: macos-latest
+    # Linux: Playwright's WebKit runs there too, and Linux machines are quicker to get (and cheaper
+    # for a private repo) than Mac ones.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,7 +87,7 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: npm ci
-      - run: npx playwright install webkit
+      - run: npx playwright install --with-deps webkit
       - name: Build the test server
         run: cargo build -p friends-devserver
       - run: npm run e2e
