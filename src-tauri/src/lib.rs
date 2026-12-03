@@ -317,8 +317,19 @@ fn finish_guide_sign_in(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // One copy at a time. The App Store build doesn't need it (macOS opens one copy of an app, and
+    // the plugin's socket in /tmp is outside the App Sandbox); other builds can be started twice (a
+    // debug build beside the installed app, `open -n`).
+    #[cfg(all(target_os = "macos", not(feature = "app-store")))]
+    let builder =
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            // Opening the app again (from Finder or Spotlight) opens Settings instead of a second copy.
+            let _ = desktop::show_preferences(app);
+        }));
+    #[cfg(all(target_os = "macos", feature = "app-store"))]
+    let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
-    let builder = tauri::Builder::default()
+    let builder = builder
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             call,

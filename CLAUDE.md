@@ -20,8 +20,8 @@ needs. `CLAUDE.md` and `AGENTS.md` hold the same text: change both together.
   `src-tauri/src/lib.rs` what both share. Account sign-in rules live in `crates/friends-account`; the
   shell only opens the sign-in (Apple's sheet: `src-tauri/src/apple_sheet.rs`, on iPhone through
   `src-tauri/plugins/phone-sheets`; the browser in Mac builds without the `app-store` feature) and
-  keeps the session in the Keychain. The Mac App Store build (`--features app-store`) runs in the App
-  Sandbox with `src-tauri/AppStore.entitlements`: anything new it touches (files, network, devices)
+  keeps the session in the Keychain. The Mac App Store build (`--features app-store`, bundled with
+  `src-tauri/tauri.appstore.conf.json`) runs in the App Sandbox with `src-tauri/AppStore.entitlements`: anything new it touches (files, network, devices)
   needs an entitlement there. Sync rules live in
   `crates/friends-core/src/sync.rs` and the sync requests in `crates/friends-sync`; the shell only
   decides when to sync.

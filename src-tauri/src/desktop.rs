@@ -85,20 +85,20 @@ pub async fn set_launch_at_login(on: bool) -> Result<bool, String> {
             item.unregisterAndReturnError()
         }
     };
-    if let Err(e) = result {
-        return Err(crate::plain(
-            "macOS didn't accept the change. Check Login Items in System Settings.",
-            e.localizedDescription(),
-        ));
-    }
-    // Turned on, but the user switched Friendship Reminder off in Login Items before: macOS wants
-    // them to allow it there.
-    if on && unsafe { item.status() } == SMAppServiceStatus::RequiresApproval {
+    // The user switched Friendship Reminder off in Login Items before: macOS wants them to allow it
+    // there (registering may then fail, or succeed and still wait for them).
+    if on && (unsafe { item.status() }) == SMAppServiceStatus::RequiresApproval {
         unsafe { SMAppService::openSystemSettingsLoginItems() };
         return Err(
             "Turn on Friendship Reminder in Login Items, in the System Settings window that opened."
                 .into(),
         );
+    }
+    if let Err(e) = result {
+        return Err(crate::plain(
+            "macOS didn't accept the change. Check Login Items in System Settings.",
+            e.localizedDescription(),
+        ));
     }
     Ok(opens_at_login())
 }

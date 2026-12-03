@@ -45,7 +45,7 @@ pub use mac::{close, show};
 #[cfg(target_os = "macos")]
 mod mac {
     use std::cell::RefCell;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
     use std::sync::mpsc::{channel, Sender};
 
     use objc2::rc::Retained;
@@ -71,15 +71,22 @@ mod mac {
     const WINDOW: &str = "preferences";
 
     thread_local! {
-        /// The sheets showing, by attempt (only touched on the main thread).
+        /// The sheets showing, by attempt (only touched on the main thread). Apple's controller holds
+        /// its delegate weakly, so this keeps each sheet (and through it, its controller) alive.
         static SHOWING: RefCell<HashMap<String, Retained<Sheet>>> = RefCell::new(HashMap::new());
-        /// Attempts closed before their sheet opened: they don't open.
-        static CLOSED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+        /// The attempt closed before its sheet opened: it doesn't open. (One sign-in at a time, so
+        /// one is enough, and a later attempt replaces it rather than piling up.)
+        static CLOSED: RefCell<Option<String>> = const { RefCell::new(None) };
+        /// Sheets that have answered, released on a later turn of the main loop rather than inside
+        /// Apple's own callback, which may still be using its controller.
+        static RETIRED: RefCell<Vec<Retained<Sheet>>> = const { RefCell::new(Vec::new()) };
     }
 
     pub struct Ivars {
+        app: AppHandle,
         attempt: String,
         window: Retained<NSWindow>,
+        controller: RefCell<Option<Retained<ASAuthorizationController>>>,
         answer: RefCell<Option<Sender<Answer>>>,
     }
 
@@ -129,13 +136,16 @@ mod mac {
     impl Sheet {
         fn new(
             mtm: MainThreadMarker,
+            app: &AppHandle,
             attempt: &str,
             window: Retained<NSWindow>,
             answer: Sender<Answer>,
         ) -> Retained<Self> {
             let this = Self::alloc(mtm).set_ivars(Ivars {
+                app: app.clone(),
                 attempt: attempt.to_string(),
                 window,
+                controller: RefCell::new(None),
                 answer: RefCell::new(Some(answer)),
             });
             unsafe { msg_send![super(this), init] }
@@ -146,10 +156,16 @@ mod mac {
             if let Some(tx) = self.ivars().answer.borrow_mut().take() {
                 let _ = tx.send(answer);
             }
-            let attempt = self.ivars().attempt.clone();
-            // Dropped after the borrow ends: this may be the last reference to `self`.
-            let _gone = SHOWING.with(|s| s.borrow_mut().remove(&attempt));
-            CONTROLLERS.with(|c| c.borrow_mut().remove(&attempt));
+            let gone = SHOWING.with(|s| s.borrow_mut().remove(&self.ivars().attempt));
+            if let Some(gone) = gone {
+                // Not released here: this may be inside the controller's callback, and the sheet
+                // holds the last reference to the controller (and to `self`).
+                RETIRED.with(|r| r.borrow_mut().push(gone));
+                let _ = self.ivars().app.run_on_main_thread(|| {
+                    let retired = RETIRED.with(|r| std::mem::take(&mut *r.borrow_mut()));
+                    drop(retired);
+                });
+            }
         }
     }
 
@@ -178,12 +194,13 @@ mod mac {
             .get_webview_window(WINDOW)
             .ok_or("Open Settings to sign in.")?;
         let (attempt, nonce) = (attempt.to_string(), hashed_nonce.to_string());
+        let handle = app.clone();
         app.run_on_main_thread(move || {
             let Some(mtm) = MainThreadMarker::new() else {
                 let _ = tx.send(Err("Couldn't open Sign in with Apple. Try again.".into()));
                 return;
             };
-            if CLOSED.with(|c| c.borrow_mut().remove(&attempt)) {
+            if CLOSED.with(|c| c.borrow_mut().take()).as_deref() == Some(attempt.as_str()) {
                 let _ = tx.send(Ok(None));
                 return;
             }
@@ -204,7 +221,7 @@ mod mac {
                     return;
                 }
             };
-            let sheet = Sheet::new(mtm, &attempt, ns_window, tx);
+            let sheet = Sheet::new(mtm, &handle, &attempt, ns_window, tx);
             unsafe {
                 let request = ASAuthorizationAppleIDProvider::new().createRequest();
                 request
@@ -218,10 +235,8 @@ mod mac {
                 );
                 controller.setDelegate(Some(ProtocolObject::from_ref(&*sheet)));
                 controller.setPresentationContextProvider(Some(ProtocolObject::from_ref(&*sheet)));
-                // Apple's controller holds its delegate weakly: keep the sheet (and the controller,
-                // to close it) until it answers.
-                SHOWING.with(|s| s.borrow_mut().insert(attempt.clone(), sheet.clone()));
-                CONTROLLERS.with(|c| c.borrow_mut().insert(attempt.clone(), controller.clone()));
+                *sheet.ivars().controller.borrow_mut() = Some(controller.clone());
+                SHOWING.with(|s| s.borrow_mut().insert(attempt.clone(), sheet));
                 controller.performRequests();
             }
         })
@@ -230,28 +245,22 @@ mod mac {
             .unwrap_or_else(|_| Err("Sign in with Apple stopped. Try again.".into()))
     }
 
-    thread_local! {
-        /// Each showing sheet's controller, to cancel it.
-        static CONTROLLERS: RefCell<HashMap<String, Retained<ASAuthorizationController>>> =
-            RefCell::new(HashMap::new());
-    }
-
     /// Closes sign-in `attempt`'s sheet (its sign-in answers `None`), or stops it from opening if it
     /// hasn't yet.
     pub fn close(app: &AppHandle, attempt: &str) -> Result<(), String> {
         let attempt = attempt.to_string();
         app.run_on_main_thread(move || {
-            let controller = CONTROLLERS.with(|c| c.borrow_mut().remove(&attempt));
             let showing = SHOWING.with(|s| s.borrow().get(&attempt).cloned());
-            match (controller, showing) {
-                (Some(controller), Some(sheet)) => {
-                    unsafe { controller.cancel() };
+            match showing {
+                Some(sheet) => {
+                    let controller = sheet.ivars().controller.borrow().clone();
+                    if let Some(controller) = controller {
+                        unsafe { controller.cancel() };
+                    }
                     // Cancelling tells the delegate (cancelled); answer anyway in case it doesn't.
                     sheet.answer(Ok(None));
                 }
-                _ => {
-                    CLOSED.with(|c| c.borrow_mut().insert(attempt));
-                }
+                None => CLOSED.with(|c| *c.borrow_mut() = Some(attempt)),
             }
         })
         .map_err(|e| crate::plain("Couldn't close Sign in with Apple.", e))

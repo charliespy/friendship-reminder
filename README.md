@@ -56,7 +56,9 @@ npm run tauri build      # build Friendship Reminder.app and a .dmg into target/
 
 ### Sign in with Apple
 
-The Mac App Store build (`npm run tauri build -- --features app-store`) signs in with Apple's own
+The Mac App Store build (`npm run tauri build -- --features app-store --config
+src-tauri/tauri.appstore.conf.json`, which runs it in the App Sandbox with
+`src-tauri/AppStore.entitlements`; it needs the App Store's signing to start) signs in with Apple's own
 sheet, over Settings, as the iPhone app does. Apple gives that sheet only to apps signed with the Mac
 App Store's profile, so other Mac builds (`npm run tauri dev`, a plain `npm run tauri build`) sign
 in in the browser instead: Friendship Reminder opens Sign in with Apple there, and the browser comes

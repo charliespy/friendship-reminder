@@ -27,10 +27,11 @@ tauri-plugin-notification = "2"
 [target.'cfg(target_os = "macos")'.dependencies]
 # The one-off address the browser comes back to after Sign in with Apple (builds outside the App Store).
 tiny_http = "0.12"
+# One copy at a time (builds outside the App Store).
 tauri-plugin-single-instance = "2"
 # Apple's Sign in with Apple sheet (the App Store build), over the Settings window.
-objc2-authentication-services = { version = "0.3", default-features = false, features = ["std", "ASAuthorization", "ASAuthorizationAppleIDCredential", "ASAuthorizationAppleIDProvider", "ASAuthorizationAppleIDRequest", "ASAuthorizationController", "ASAuthorizationCredential", "ASAuthorizationError", "ASAuthorizationOpenIDRequest", "ASAuthorizationProvider", "ASAuthorizationRequest", "ASFoundation"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSWindow"] }
+objc2-authentication-services = { version = "0.3", optional = true, default-features = false, features = ["std", "ASAuthorization", "ASAuthorizationAppleIDCredential", "ASAuthorizationAppleIDProvider", "ASAuthorizationAppleIDRequest", "ASAuthorizationController", "ASAuthorizationCredential", "ASAuthorizationError", "ASAuthorizationOpenIDRequest", "ASAuthorizationProvider", "ASAuthorizationRequest", "ASFoundation"] }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSWindow"] }
 # Open at login, as a login item macOS keeps (works inside the App Sandbox).
 objc2-service-management = { version = "0.3", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
 rfd = { version = "0.18.0", default-features = false }
@@ -52,7 +53,7 @@ block2 = "0.6"
 
 [features]
 # The Mac App Store build: signs in with Apple's sheet instead of the browser (`build.rs`).
-app-store = []
+app-store = ["dep:objc2-authentication-services", "dep:objc2-app-kit"]
 # Set by `tauri build`: serve the built front end from inside the app instead of the dev server.
 custom-protocol = ["tauri/custom-protocol"]
 
