@@ -124,6 +124,20 @@ describe("FileImport", () => {
     expect(screen.getByRole("button", { name: "Add 2 people" })).toBeTruthy();
   });
 
+  it("drops the question once nobody is ticked, with focus back on Cancel", async () => {
+    renderImport();
+    await screen.findByRole("heading", { name: "From “friends.csv”" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("alert").textContent).toBe("Leave without adding 2 people?");
+
+    fireEvent.click(screen.getByRole("button", { name: "Untick all" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+    // Nobody ticked: Cancel closes without asking.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("says why a file can't be used", async () => {
     readFile.mockRejectedValue({ kind: "invalid", message: "That file is empty." });
     renderImport("");

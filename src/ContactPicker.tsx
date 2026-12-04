@@ -194,6 +194,8 @@ export function ContactPicker({
     };
   }, [denied]);
   const shareMore = () => {
+    // The list comes back changed: whatever the question counted may be gone.
+    setLeaving(false);
     setLoaded({ status: "loading", text: "Share more in Settings, then come back here." });
     api.shareMoreContacts().then(take, fail);
   };
@@ -205,6 +207,8 @@ export function ContactPicker({
     return contacts.filter((c) => ids.has(c.id));
   }, [contacts, chosen, query]);
   const count = picked.size;
+  // Nobody ticked any more (unticked while the question showed): there's nothing left to ask about.
+  if (leaving && count === 0) setLeaving(false);
 
   // Continue, Try again and Share more give way to "Opening Contacts…", and that to the list or a
   // message, in the same place: focus goes to what each shows now, not to the page itself. On iPhone
