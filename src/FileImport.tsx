@@ -162,6 +162,8 @@ export function FileImport({
   const backFromLeave = useFocusWhenGone(leaving, () => bar.current?.querySelector<HTMLElement>("[data-close]"));
 
   const count = picked.size;
+  // Nobody ticked any more (unticked while the question showed): there's nothing left to ask about.
+  if (leaving && count === 0) setLeaving(false);
   const cancel = (
     <button type="button" className="btn btn-quiet" data-close onClick={() => (count > 0 ? setLeaving(true) : onClose())}>
       Cancel

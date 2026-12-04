@@ -221,6 +221,32 @@ describe("ContactPicker adding", () => {
     expect(importContacts).not.toHaveBeenCalled();
   });
 
+  it("drops the question once nobody is ticked, with focus back on Cancel", async () => {
+    renderPicker();
+    fireEvent.click(await screen.findByLabelText("Kofi Mensah"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("alert").textContent).toBe("Leave without adding 1 person?");
+
+    fireEvent.click(screen.getByLabelText("Kofi Mensah"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+    // Nobody ticked: Cancel closes without asking.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("leaves focus on the checkbox when it's unticked from the keyboard while the question shows", async () => {
+    renderPicker();
+    fireEvent.click(await screen.findByLabelText("Kofi Mensah"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const kofi = screen.getByLabelText("Kofi Mensah");
+    kofi.focus();
+    fireEvent.click(kofi);
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The user moved there: focus doesn't jump to Cancel, where the next Space would close the picker.
+    expect(document.activeElement).toBe(kofi);
+  });
+
   it("says what to do next once someone is selected", async () => {
     renderPicker();
     expect(await screen.findByText("Select someone to pick how often to be in touch with them.")).toBeTruthy();
@@ -452,6 +478,20 @@ describe("ContactPicker with only some contacts shared", () => {
       { name: "Renée Martin", contact: "c1", frequencyDays: 365 },
       { name: "Priya Raman", contact: "c4", frequencyDays: 30 },
     ]);
+  });
+
+  it("drops the question on Share more, so it doesn't come back over the new list", async () => {
+    listContacts.mockImplementation(() => Promise.resolve(allowed([renee, kofi], { limited: true })));
+    shareMoreContacts.mockImplementation(() => Promise.resolve(allowed([renee, kofi], { limited: true })));
+    renderPicker();
+    fireEvent.click(await screen.findByLabelText("Renée Martin"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("alert").textContent).toBe("Leave without adding 1 person?");
+
+    fireEvent.click(screen.getByRole("button", { name: "Share more contacts…" }));
+    expect(await screen.findByRole("button", { name: "Add 1 person" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keep picking" })).toBeNull();
   });
 
   it("says what went wrong when Share more fails, and tries again", async () => {
