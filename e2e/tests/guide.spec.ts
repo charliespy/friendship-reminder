@@ -268,6 +268,31 @@ test("when the guide closes, focus goes to the screen now showing", async ({ pag
   await expect(page.getByRole("heading", { name: "Today" })).toBeFocused();
 });
 
+test("Skip, focused while Contacts loads, keeps focus when the page shows", async ({ page, request }) => {
+  // A large address book: the list takes a while, and the user moves to Skip meanwhile.
+  // Every read waits (React may read twice in development) until all are let through together.
+  const held: Route[] = [];
+  await page.route("**/__friends/invoke", async (route) => {
+    const { cmd } = route.request().postDataJSON() as { cmd: string };
+    if (cmd === "list_contacts") held.push(route);
+    else await route.continue();
+  });
+  await seedNewUser(request);
+  await openPreferences(page);
+  await page.getByRole("button", { name: "Not now" }).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  await expect(page.getByText("Opening Contacts…")).toBeVisible();
+  await page.getByRole("button", { name: "Skip" }).focus();
+  await Promise.all(held.map((route) => route.continue()));
+
+  // The loading box's Skip gives way to the page's own Skip, not Continue, which would ask macOS.
+  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Skip" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Nobody yet")).toBeVisible();
+});
+
 test("when the guide moves to its next page, focus goes to that page", async ({ page, request }) => {
   // On iPhone nothing on the Contacts page takes focus by itself: Not now from the keyboard (a
   // keyboard or VoiceOver user) leaves it on the new page's heading, not on the page itself.
