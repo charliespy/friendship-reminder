@@ -309,6 +309,13 @@ test("Keep picking puts focus back on the Skip the question replaced", async ({ 
   // Back where the user was, with Ana still ticked: not on the page itself.
   await expect(page.getByRole("button", { name: "Skip" })).toBeFocused();
   await expect(page.getByRole("checkbox", { name: "Ana Torres" })).toBeChecked();
+
+  // Skip anyway leaves the guide (which waits for the core) without a stop on Skip on the way.
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Skip anyway" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Nobody yet")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add from Contacts…" })).toBeFocused();
 });
 
 test("when the guide moves to its next page, focus goes to that page", async ({ page, request }) => {

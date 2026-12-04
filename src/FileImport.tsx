@@ -159,11 +159,11 @@ export function FileImport({
 
   // Keep picking puts the buttons back where the question was: focus goes to the Cancel it replaced.
   const bar = useRef<HTMLDivElement>(null);
-  const backFromLeave = useFocusWhenGone(leaving, () => bar.current?.querySelector<HTMLElement>("button"));
+  const backFromLeave = useFocusWhenGone(leaving, () => bar.current?.querySelector<HTMLElement>("[data-close]"));
 
   const count = picked.size;
   const cancel = (
-    <button type="button" className="btn btn-quiet" onClick={() => (count > 0 ? setLeaving(true) : onClose())}>
+    <button type="button" className="btn btn-quiet" data-close onClick={() => (count > 0 ? setLeaving(true) : onClose())}>
       Cancel
     </button>
   );
@@ -337,10 +337,8 @@ export function FileImport({
             count={count}
             closeLabel="Cancel"
             onStay={() => setLeaving(false)}
-            onLeave={() => {
-              setLeaving(false);
-              onClose();
-            }}
+            // The question stays until the import goes: focus isn't sent back to Cancel meanwhile.
+            onLeave={onClose}
           />
         ) : (
           <div className="form-actions picker-actions">

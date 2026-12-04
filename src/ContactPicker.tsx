@@ -498,10 +498,9 @@ export function ContactPicker({
             count={count}
             closeLabel={closeLabel}
             onStay={() => setLeaving(false)}
-            onLeave={() => {
-              setLeaving(false);
-              onClose();
-            }}
+            // The question stays until the picker goes (the guide's Skip waits on the core): focus
+            // stays on its button meanwhile, not back on the Skip or Cancel it replaced.
+            onLeave={onClose}
           />
         ) : (
           <div className="form-actions picker-actions">
