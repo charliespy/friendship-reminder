@@ -138,6 +138,18 @@ describe("FileImport", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("leaves focus on Untick all when it's used from the keyboard while the question shows", async () => {
+    renderImport();
+    await screen.findByRole("heading", { name: "From “friends.csv”" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const untick = screen.getByRole("button", { name: "Untick all" });
+    untick.focus();
+    fireEvent.click(untick);
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The user moved there: focus doesn't jump to Cancel, where the next Space would close the import.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tick all" }));
+  });
+
   it("says why a file can't be used", async () => {
     readFile.mockRejectedValue({ kind: "invalid", message: "That file is empty." });
     renderImport("");

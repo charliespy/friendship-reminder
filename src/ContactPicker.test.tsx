@@ -235,6 +235,18 @@ describe("ContactPicker adding", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("leaves focus on the checkbox when it's unticked from the keyboard while the question shows", async () => {
+    renderPicker();
+    fireEvent.click(await screen.findByLabelText("Kofi Mensah"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const kofi = screen.getByLabelText("Kofi Mensah");
+    kofi.focus();
+    fireEvent.click(kofi);
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The user moved there: focus doesn't jump to Cancel, where the next Space would close the picker.
+    expect(document.activeElement).toBe(kofi);
+  });
+
   it("says what to do next once someone is selected", async () => {
     renderPicker();
     expect(await screen.findByText("Select someone to pick how often to be in touch with them.")).toBeTruthy();
