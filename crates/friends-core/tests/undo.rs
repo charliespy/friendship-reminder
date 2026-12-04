@@ -565,6 +565,38 @@ fn an_undo_left_for_long_is_too_late() {
 }
 
 #[test]
+fn only_the_twenty_latest_changes_can_be_undone() {
+    let mut app = app("twenty");
+    let ids: Vec<u64> = (0..21)
+        .map(|i| add(&mut app, &format!("Person {i}"), "2026-07-01"))
+        .collect();
+    let before: Vec<Person> = ids[..2]
+        .iter()
+        .map(|id| app.data().person(*id).unwrap().clone())
+        .collect();
+    // 21 Dones, each of someone else, so none changes what an earlier one did.
+    let tokens: Vec<u64> = ids
+        .iter()
+        .map(|id| done(&mut app, json!({"id": id})))
+        .collect();
+    // The oldest fell out of the 20 the core keeps (the real clock: far from the ten minutes an
+    // Undo lasts, so that limit isn't why).
+    let err = undo(&mut app, tokens[0]).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Invalid);
+    assert_eq!(err.message, "That can't be undone.");
+    assert_ne!(
+        schedule(app.data().person(ids[0]).unwrap()),
+        schedule(&before[0])
+    );
+    // The next oldest is the 20th latest: still kept.
+    undo(&mut app, tokens[1]).unwrap();
+    assert_eq!(
+        schedule(app.data().person(ids[1]).unwrap()),
+        schedule(&before[1])
+    );
+}
+
+#[test]
 fn undo_doesn_t_add_a_blocked_range_twice() {
     let mut app = app("twice");
     let trip = json!({"start": "2026-08-21", "end": "2026-08-30", "label": "Trip"});
