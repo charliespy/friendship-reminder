@@ -113,6 +113,17 @@ describe("FileImport", () => {
     expect(readFile.mock.calls[1]?.[0].names).toEqual({ column: 3 });
   });
 
+  it("asks before cancelling with people ticked, and Keep picking puts focus back on Cancel", async () => {
+    renderImport();
+    await screen.findByRole("heading", { name: "From “friends.csv”" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep picking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep picking" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Add 2 people" })).toBeTruthy();
+  });
+
   it("says why a file can't be used", async () => {
     readFile.mockRejectedValue({ kind: "invalid", message: "That file is empty." });
     renderImport("");

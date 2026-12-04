@@ -210,6 +210,8 @@ describe("ContactPicker adding", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep picking" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Keep picking" }));
+    // Back on the Cancel the question replaced, not on the page itself.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
     expect((screen.getByLabelText("Kofi Mensah") as HTMLInputElement).checked).toBe(true);
     expect(screen.getByRole("button", { name: "Add 2 people" })).toBeTruthy();
 

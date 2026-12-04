@@ -247,6 +247,10 @@ export function ContactPicker({
       });
     },
   };
+  // Keep picking puts the buttons back where the question was: focus goes to the Skip or Cancel it
+  // replaced, not to the page itself.
+  const bar = useRef<HTMLDivElement>(null);
+  const backFromLeave = useFocusWhenGone(leaving, () => bar.current?.querySelector<HTMLElement>("[data-close]"));
   // What takes focus by itself when it shows: not while the user is on Skip or Cancel.
   const autoFocus = !phone && !onCloseButton;
 
@@ -488,7 +492,7 @@ export function ContactPicker({
         )}
       </div>
       {/* Its own row under the footer, so on iPhone it can stay on screen while the list scrolls. */}
-      <div className="picker-bar">
+      <div className="picker-bar" ref={bar} {...backFromLeave}>
         {leaving ? (
           <LeaveCheck
             count={count}

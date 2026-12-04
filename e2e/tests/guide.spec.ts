@@ -293,6 +293,24 @@ test("Skip, focused while Contacts loads, keeps focus when the page shows", asyn
   await expect(page.getByText("Nobody yet")).toBeVisible();
 });
 
+test("Keep picking puts focus back on the Skip the question replaced", async ({ page, request }) => {
+  await seedNewUser(request);
+  await setContactsAccess(request, "allowed");
+  await openPreferences(page);
+  await page.getByRole("button", { name: "Not now" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("checkbox", { name: "Ana Torres" }).check();
+  await page.getByRole("button", { name: "Skip" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Leave without adding 1 person?")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Keep picking" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  // Back where the user was, with Ana still ticked: not on the page itself.
+  await expect(page.getByRole("button", { name: "Skip" })).toBeFocused();
+  await expect(page.getByRole("checkbox", { name: "Ana Torres" })).toBeChecked();
+});
+
 test("when the guide moves to its next page, focus goes to that page", async ({ page, request }) => {
   // On iPhone nothing on the Contacts page takes focus by itself: Not now from the keyboard (a
   // keyboard or VoiceOver user) leaves it on the new page's heading, not on the page itself.

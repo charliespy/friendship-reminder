@@ -157,6 +157,10 @@ export function FileImport({
     return region.current?.querySelector<HTMLElement>("button:not(:disabled)");
   });
 
+  // Keep picking puts the buttons back where the question was: focus goes to the Cancel it replaced.
+  const bar = useRef<HTMLDivElement>(null);
+  const backFromLeave = useFocusWhenGone(leaving, () => bar.current?.querySelector<HTMLElement>("button"));
+
   const count = picked.size;
   const cancel = (
     <button type="button" className="btn btn-quiet" onClick={() => (count > 0 ? setLeaving(true) : onClose())}>
@@ -327,7 +331,7 @@ export function FileImport({
           </p>
         )}
       </div>
-      <div className="picker-bar">
+      <div className="picker-bar" ref={bar} {...backFromLeave}>
         {leaving ? (
           <LeaveCheck
             count={count}
