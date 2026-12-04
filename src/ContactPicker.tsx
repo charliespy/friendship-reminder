@@ -210,11 +210,13 @@ export function ContactPicker({
   // message, in the same place: focus goes to what each shows now, not to the page itself. On iPhone
   // that's never the search field, which would bring up the keyboard.
   const region = useRef<HTMLDivElement>(null);
-  // Skip or Cancel, where the user moved focus themselves (while the list loads, say): what replaces
-  // it is the same button, so focus stays there, and Continue or the search field doesn't take it.
+  // Except Skip or Cancel, where the user moved focus themselves (while the list loads, say): what
+  // replaces it is the same button, so focus stays there, and Continue or the search field doesn't
+  // take it.
   const [onCloseButton, setOnCloseButton] = useState(false);
   const focusWhenGone = useFocusWhenGone(chosen ? "chosen" : loaded.status, () => {
-    if (onCloseButton) return region.current?.querySelector<HTMLElement>("[data-close]");
+    const close = onCloseButton && region.current?.querySelector<HTMLElement>("[data-close]");
+    if (close) return close;
     // In this order: "How often" for someone just chosen, else someone to tick, else the line that says
     // there's nobody left (never Skip or Cancel by itself, where a second Enter would close the picker).
     const order = ["[data-focus]", chosen ? "select" : "", 'input[type="checkbox"]:not(:disabled)', ".picker-hint"];
@@ -225,10 +227,23 @@ export function ContactPicker({
     return region.current?.querySelector<HTMLElement>("button:not(:disabled)");
   });
   const swap = {
-    ...focusWhenGone,
     onFocus: (e: FocusEvent) => {
       focusWhenGone.onFocus();
       setOnCloseButton(e.target instanceof Element && e.target.matches("[data-close]"));
+    },
+    onBlur: (e: FocusEvent) => {
+      focusWhenGone.onBlur(e);
+      const to = e.relatedTarget;
+      if (to instanceof Element) {
+        if (!to.matches("[data-close]")) setOnCloseButton(false);
+        return;
+      }
+      // To nowhere: a click elsewhere (WebKit focuses no button on a click) lets go of it; the button
+      // being removed, as the page changes, or the window losing focus doesn't.
+      const from = e.target;
+      queueMicrotask(() => {
+        if (from.isConnected && document.hasFocus()) setOnCloseButton(false);
+      });
     },
   };
   // What takes focus by itself when it shows: not while the user is on Skip or Cancel.
@@ -317,7 +332,8 @@ export function ContactPicker({
     return (
       <div className="card picker" role="region" aria-label="Contacts" ref={region} {...swap}>
         {/* While it loads, focus waits on this line, not on Skip or Cancel (a second Enter there
-            would close the picker); a new message for each status, so focus moves on with it. */}
+            would close the picker; unless the user moved there); a new message for each status, so
+            focus moves on with it. */}
         <div key={loaded.status} className="picker-message" role={loaded.status === "loading" ? "status" : "alert"}>
           {loaded.status === "loading" ? (
             <p className="muted" tabIndex={-1} data-focus>

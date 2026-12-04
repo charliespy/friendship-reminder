@@ -369,6 +369,42 @@ describe("ContactPicker on the Mac", () => {
     await screen.findByLabelText("Renée Martin");
     expect(document.activeElement).toBe(screen.getByLabelText("Search contacts"));
   });
+
+  /** The list answers only when `answer` is called; meanwhile, the user moves to `closeLabel`. */
+  async function onCloseWhileLoading(closeLabel: string, list: ContactList) {
+    let answer = () => {};
+    listContacts.mockImplementation(() => new Promise((resolve) => (answer = () => resolve(list))));
+    render(<ContactPicker guide={closeLabel === "Skip"} closeLabel={closeLabel} onClose={onClose} onAdded={onAdded} />);
+    await screen.findByText("Opening Contacts…");
+    const close = screen.getByRole("button", { name: closeLabel });
+    close.focus();
+    return { close, answer };
+  }
+
+  it("keeps focus on Skip or Cancel, where the user moved it while the list loads", async () => {
+    // The guide's Skip gives way to the page's own Skip, not to Continue.
+    const skip = await onCloseWhileLoading("Skip", { status: "notAsked" });
+    skip.answer();
+    await screen.findByRole("button", { name: "Continue" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Skip" }));
+    cleanup();
+
+    // Add person's Cancel stays, and the search field doesn't take it.
+    const cancel = await onCloseWhileLoading("Cancel", allowed([renee]));
+    cancel.answer();
+    await screen.findByLabelText("Renée Martin");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+  });
+
+  it("focuses Continue as before once the user has left Skip", async () => {
+    const { close, answer } = await onCloseWhileLoading("Skip", { status: "notAsked" });
+    // A click elsewhere: WebKit focuses nothing.
+    close.blur();
+    await Promise.resolve();
+    answer();
+    await screen.findByRole("button", { name: "Continue" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Continue" }));
+  });
 });
 
 describe("ContactPicker with only some contacts shared", () => {
