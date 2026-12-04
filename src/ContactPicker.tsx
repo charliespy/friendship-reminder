@@ -235,7 +235,8 @@ export function ContactPicker({
       focusWhenGone.onBlur(e);
       const to = e.relatedTarget;
       if (to instanceof Element) {
-        if (!to.matches("[data-close]")) setOnCloseButton(false);
+        // Only this picker's Skip or Cancel: the guide's picker and People's can both be in the page.
+        if (!(e.currentTarget.contains(to) && to.matches("[data-close]"))) setOnCloseButton(false);
         return;
       }
       // To nowhere: a click elsewhere (WebKit focuses no button on a click) lets go of it; the button
