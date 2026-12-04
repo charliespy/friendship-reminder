@@ -570,7 +570,7 @@ fn only_the_twenty_latest_changes_can_be_undone() {
     let ids: Vec<u64> = (0..21)
         .map(|i| add(&mut app, &format!("Person {i}"), "2026-07-01"))
         .collect();
-    let before: Vec<Person> = ids
+    let before: Vec<Person> = ids[..2]
         .iter()
         .map(|id| app.data().person(*id).unwrap().clone())
         .collect();
@@ -579,11 +579,11 @@ fn only_the_twenty_latest_changes_can_be_undone() {
         .iter()
         .map(|id| done(&mut app, json!({"id": id})))
         .collect();
-    // The oldest fell out of the 20 the core keeps.
-    assert_eq!(
-        undo(&mut app, tokens[0]).unwrap_err().message,
-        "That can't be undone."
-    );
+    // The oldest fell out of the 20 the core keeps (the real clock: far from the ten minutes an
+    // Undo lasts, so that limit isn't why).
+    let err = undo(&mut app, tokens[0]).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Invalid);
+    assert_eq!(err.message, "That can't be undone.");
     assert_ne!(
         schedule(app.data().person(ids[0]).unwrap()),
         schedule(&before[0])
