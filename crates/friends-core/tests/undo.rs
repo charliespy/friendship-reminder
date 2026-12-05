@@ -132,6 +132,32 @@ fn a_done_changed_since_cant_be_undone() {
 }
 
 #[test]
+fn a_done_whose_frequency_changed_since_cant_be_undone() {
+    let mut app = app("frequency-changed");
+    let id = add(&mut app, "Ada", "2026-07-01");
+    let token = done(&mut app, json!({"id": id}));
+    let last = app.data().person(id).unwrap().last_connected;
+    // Only How often changed: the edit form leaves the last time in touch out.
+    app.call(
+        "update_person",
+        json!({"id": id, "name": "Ada", "frequencyDays": 90}),
+        today(),
+    )
+    .unwrap();
+    let now = app.data().person(id).unwrap().clone();
+    assert_eq!(now.last_connected, last);
+    assert_eq!(now.frequency_days, 90);
+    let err = undo(&mut app, token).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Invalid);
+    assert_eq!(
+        err.message,
+        "Ada has changed since, so this can't be undone. Edit them instead."
+    );
+    // Still every 90 days, with the same next date.
+    assert_eq!(app.data().person(id).unwrap(), &now);
+}
+
+#[test]
 fn an_undone_done_syncs_like_any_edit() {
     let mut app = app("sync");
     let id = add(&mut app, "Ada", "2026-07-01");
