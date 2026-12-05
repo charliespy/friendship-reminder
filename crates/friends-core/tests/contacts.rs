@@ -137,6 +137,24 @@ fn a_card_already_in_the_list_isnt_added_twice() {
 }
 
 #[test]
+fn a_card_renamed_in_contacts_isnt_added_twice() {
+    // The card is the same, so the new name on it doesn't make it someone new.
+    let mut data = Data::default();
+    data.add_people(&[new_person("Ada", Some("card-1"))], today(), today())
+        .unwrap();
+    let ids = data
+        .add_people(
+            &[new_person("Ada Lovelace", Some("card-1"))],
+            today(),
+            today(),
+        )
+        .unwrap();
+    assert!(ids.is_empty());
+    let names: Vec<&str> = data.people.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Ada"]);
+}
+
+#[test]
 fn the_add_people_command_saves_the_link_on_this_device() {
     let (mut app, path) = app("command");
     let view = app
