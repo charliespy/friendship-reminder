@@ -64,16 +64,18 @@ App Store's profile, so other Mac builds (`npm run tauri dev`, a plain `npm run 
 in in the browser instead: Friendship Reminder opens Sign in with Apple there, and the browser comes
 back to Friendship Reminder at `http://127.0.0.1:<port>/auth/callback` when it's done. A build offers it only when it has the account server's settings,
 `FRIENDS_SUPABASE_URL` and `FRIENDS_SUPABASE_PUBLISHABLE_KEY`; otherwise the Account section in
-Settings says sign-in isn't available, and everything else works the same. Every build (`npm run
-tauri dev` or `npm run tauri build`, Mac or iPhone) takes them from the environment when it is
-built, or, for one that isn't set there, from `.env.local` at the repo root, which git ignores:
+Settings says sign-in isn't available, and everything else works the same. Every build of the app,
+Mac or iPhone, debug or release, builds them in from `.env.local` at the repo root, which git
+ignores:
 
 ```sh
 FRIENDS_SUPABASE_URL=https://<project>.supabase.co
 FRIENDS_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 ```
 
-A setting in the environment wins over the same one in `.env.local`.
+On the Mac, a setting in the environment when you build wins over the same one in `.env.local`. The
+iPhone build runs its Rust compile from inside Xcode, which doesn't pass the environment on, so keep
+its settings in `.env.local`.
 
 ### Sync
 
