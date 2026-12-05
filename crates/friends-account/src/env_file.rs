@@ -25,7 +25,7 @@ pub fn env_file_value(text: &str, key: &str) -> Option<String> {
             // (`https://x/#a`).
             let comment = v
                 .char_indices()
-                .find(|&(i, c)| c == '#' && v[..i].ends_with(char::is_whitespace))
+                .find(|&(i, c)| c == '#' && v[..i].ends_with([' ', '\t']))
                 .map_or(v.len(), |(i, _)| i);
             v[..comment].trim()
         });
