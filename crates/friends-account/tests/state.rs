@@ -227,6 +227,7 @@ fn env_files_drop_comments_after_values_and_let_an_empty_last_line_win() {
         env_file_value("KEY=a\nKEY= # off\n", "KEY").as_deref(),
         Some("")
     );
+    assert_eq!(env_file_value("KEY=#abc", "KEY").as_deref(), Some("#abc"));
     assert_eq!(env_file_value("KEY=a\t# note", "KEY").as_deref(), Some("a"));
     assert_eq!(
         env_file_value("KEY=https://x.supabase.co/#a", "KEY").as_deref(),

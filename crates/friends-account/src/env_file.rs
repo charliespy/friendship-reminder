@@ -13,18 +13,19 @@ pub fn env_file_value(text: &str, key: &str) -> Option<String> {
         if k.trim() != key {
             return None;
         }
-        let v = v.trim();
         let quoted = ['"', '\''].into_iter().find_map(|q| {
-            v.strip_prefix(q)
+            v.trim()
+                .strip_prefix(q)
                 .and_then(|rest| rest.split_once(q))
                 .map(|(inner, _)| inner)
         });
         let value = quoted.unwrap_or_else(|| {
-            // As in the shell, `#` starts a comment at the start of the value or after a space or tab
-            // (`KEY= # off` is empty), but not inside a word (`https://x/#a`).
+            // As in the shell, `#` starts a comment only after a space or tab, before trimming
+            // (`KEY= # off` is empty), and not right after `=` (`KEY=#a` is `#a`) or inside a word
+            // (`https://x/#a`).
             let comment = v
                 .char_indices()
-                .find(|&(i, c)| c == '#' && (i == 0 || v[..i].ends_with(char::is_whitespace)))
+                .find(|&(i, c)| c == '#' && v[..i].ends_with(char::is_whitespace))
                 .map_or(v.len(), |(i, _)| i);
             v[..comment].trim()
         });
