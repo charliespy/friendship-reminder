@@ -150,8 +150,20 @@ fn a_card_renamed_in_contacts_isnt_added_twice() {
         )
         .unwrap();
     assert!(ids.is_empty());
+    // Nor when the card comes twice under two names in one batch.
+    let ids = data
+        .add_people(
+            &[
+                new_person("Bo", Some("card-2")),
+                new_person("Bo Chen", Some("card-2")),
+            ],
+            today(),
+            today(),
+        )
+        .unwrap();
+    assert_eq!(ids.len(), 1);
     let names: Vec<&str> = data.people.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["Ada"]);
+    assert_eq!(names, ["Ada", "Bo"]);
 }
 
 #[test]
