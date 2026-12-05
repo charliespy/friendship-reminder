@@ -28,21 +28,17 @@ The people in these screenshots are made up.
 
 ## Install
 
-1. Download `Friendship.Reminder_<version>_universal.dmg` from the
-   [latest release](https://github.com/charliespy/friendship-reminder/releases/latest).
-2. Open it and drag **Friendship Reminder** to **Applications**.
-3. Open **Friendship Reminder**. It is signed with an Apple Developer ID and notarized by Apple, so macOS
-   only asks once whether you want to open an app downloaded from the internet. (Versions before
-   0.1.2 weren't: macOS blocks their first launch until you click **Open Anyway** in
-   **System Settings → Privacy & Security**.)
-4. Friendship Reminder appears in the menu bar and the Dock. Click the menu bar icon to see who's due;
-   click the Dock icon or open **Settings** to add people.
+Friendship Reminder is on its way to the App Store, for Mac and iPhone (one app, both devices).
+Until then, testers get it through Apple's TestFlight app, by invitation from the maintainer. The
+App Store (and TestFlight) keep it up to date. A copy installed from an older `.dmg` doesn't get
+those updates, and the App Store one can't read its list: in the old copy, sign in with Apple first
+(Settings › Account) so the list is on your account, then delete it, install the App Store one and
+sign in there.
+
+1. Open **Friendship Reminder**. It appears in the menu bar and the Dock.
+2. Click the menu bar icon to see who's due; click the Dock icon or open **Settings** to add people.
 
 Requires macOS 13 (Ventura) or newer.
-
-The Mac app doesn't update itself: it is moving to the Mac App Store, which keeps apps up to date.
-Until it's there, download new versions from the
-[releases page](https://github.com/charliespy/friendship-reminder/releases) the same way.
 
 ## Build from source
 
@@ -155,9 +151,9 @@ npm run tauri ios dev                                      # run it in the simul
 npm run tauri ios build -- --debug --target aarch64-sim    # or build a simulator app
 ```
 
-It isn't on the App Store yet. Test builds go to TestFlight with `npm run ios:testflight`, which
-needs an Apple Developer team and an App Store Connect API key: see
-[docs/RELEASING.md](docs/RELEASING.md#iphone-a-testflight-build).
+It isn't on the App Store yet. Test builds go to TestFlight with `npm run ios:testflight` (and the
+Mac app's with `npm run mac:appstore`), which need an Apple Developer team and an App Store Connect
+API key: see [docs/RELEASING.md](docs/RELEASING.md#a-testflight-build).
 
 ## Test
 

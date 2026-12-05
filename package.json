@@ -21,12 +21,12 @@
     "check:ios-link": "bash scripts/ios-link-check.sh",
     "check:functions": "deno test supabase/functions",
     "ios:testflight": "bash scripts/ios-testflight.sh",
+    "mac:appstore": "bash scripts/mac-appstore.sh",
     "e2e": "playwright test",
     "privacy": "scripts/privacy-scan.sh",
     "release:plan": "node scripts/release.mjs plan",
     "release:prepare": "node scripts/release.mjs prepare",
-    "release:notes": "node scripts/release.mjs notes",
-    "release:verify": "node scripts/release.mjs verify"
+    "release:notes": "node scripts/release.mjs notes"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",

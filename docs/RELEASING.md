@@ -56,18 +56,17 @@ on `main` until then.
    it in, or add `--drop-unreleased` when the notes already say it in other words.
 
 5. **Open the release PR** titled `chore(release): vX.Y.Z`, with the notes
-   (`npm run release:notes -- X.Y.Z`) in its description. The release workflow runs a dry-run
-   build on it and prints the description it will publish. It starts by itself only when the PR
-   changes the app version; when it doesn't (the first release, `v0.1.0`, keeps the version the
-   files already have), start it by hand and check that run:
+   (`npm run release:notes -- X.Y.Z`) in its description. The release workflow checks it (the
+   version goes up and every file says it) and prints the notes. It starts by itself only when
+   the PR changes the app version; otherwise start it by hand and check that run:
 
    ```sh
    gh workflow run release.yml --ref chore/release-vX.Y.Z
    ```
 
-   Merge the PR once the checks and the dry run pass. Merge nothing else into `main` while it is
-   open: a change merged before it would ship in this release without being in its notes or its
-   version. If something did merge, close the release PR, delete its branch
+   Merge the PR once the checks pass. Merge nothing else into `main` while it is open: a change
+   merged before it would ship in this release without being in its notes or its version. If
+   something did merge, close the release PR, delete its branch
    (`git push origin --delete chore/release-vX.Y.Z`, then `git switch main && git branch -D
    chore/release-vX.Y.Z`), and start again from step 1: `plan` reads the new change and may give
    a different version (your notes are still in the closed PR's description). One exception:
@@ -86,48 +85,60 @@ on `main` until then.
    git push origin vX.Y.Z
    ```
 
-   Only `vX.Y.Z` tags are pushed to this repository; no other tags.
+   Only `vX.Y.Z` tags are pushed to this repository; no other tags. The release workflow checks
+   the tag (on the release commit, with notes in `CHANGELOG.md`); it builds and publishes nothing.
 
-7. **Watch the release workflow** (it builds the `.dmg` and publishes the release with the
-   `CHANGELOG.md` section as its description):
-
-   ```sh
-   gh run list --workflow release.yml --event push --branch vX.Y.Z --limit 1
-   gh run watch <run id> --exit-status
-   ```
-
-   List the tag's own run, not just the newest one (that may still be the release PR's dry run).
-   If the list is empty, GitHub hasn't started it yet: wait a few seconds and list again.
-
-8. **Verify** the published release:
+7. **Build and upload from the tag**, on the Mac set up as below:
 
    ```sh
-   npm run release:verify -- vX.Y.Z
+   git switch --detach vX.Y.Z
+   npm run mac:appstore
+   npm run ios:testflight
+   git switch main
    ```
 
-   It checks that the release isn't a draft, has exactly one `.dmg` for that version, shows
-   the same description as `CHANGELOG.md`. Then download the `.dmg`, open it, and check that
-   Friendship Reminder starts.
+   Each sends a build of exactly that commit to App Store Connect (see the sections below).
 
-## The Mac app's updates
+8. **Send it to the App Store**, in App Store Connect → the app, once the builds show in
+   TestFlight and you've tried them there. For each of macOS and iOS: start a new version
+   (`X.Y.Z`; **+** next to the platform), choose its build, paste the plain-text notes into
+   **What's New in This Version**:
 
-The Mac app doesn't update itself (the Mac App Store, where it is moving, forbids apps that do):
-the App Store updates it. A release publishes only the `.dmg`; there is no update file, no
-`latest.json` and no updater signing key any more. (The `TAURI_SIGNING_PRIVATE_KEY` and
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets are unused and can be deleted.)
+   ```sh
+   npm run release:notes -- X.Y.Z --plain
+   ```
 
-## iPhone: a TestFlight build
+   and **Add for Review**, then **Submit for Review**. Apple reviews it (usually a day or two),
+   then it goes out by itself or when you release it, depending on the version's release option.
+   Submitting is always the maintainer's call: a coding agent stops before this step.
 
-The iPhone app isn't on the App Store yet; test builds go to TestFlight, by hand, whenever the
-maintainer wants one. They don't need a Mac release, a tag or a version change.
+## The app's updates
 
-**Once, on the Mac that uploads:**
+Neither app updates itself (the Mac App Store forbids apps that do): the App Store updates them.
+There is no `.dmg`, update file or GitHub Release any more. (The `TAURI_SIGNING_PRIVATE_KEY`,
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
+`APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY` and `APPLE_API_KEY_PRIVATE_KEY_BASE64`
+repository secrets are unused and can be deleted.)
+
+## Setting up the Mac that uploads
+
+Once:
 
 - Everything README.md lists for building the iPhone app, plus `rustup component add llvm-tools`
-  (without it the Swift code for Apple's sheets doesn't link for a real iPhone).
+  (without it the Swift code for Apple's sheets doesn't link for a real iPhone), and
+  `rustup target add aarch64-apple-darwin x86_64-apple-darwin` (the Mac build runs on Intel Macs
+  too; the script uses rustup's Rust even when another one comes first on `PATH`).
 - An App Store Connect API key with **Admin** access (Users and Access → Integrations → App Store
   Connect API → Team Keys). Its `AuthKey_<key id>.p8` file can be downloaded only once: keep it
-  outside the repo. Admin lets Xcode make the App Store certificate and profile by itself.
+  outside the repo. Admin lets Xcode make the iPhone app's certificate and profile by itself.
+- For the Mac app, in the keychain: an **Apple Distribution** certificate (signs the app) and a
+  **Mac Installer Distribution** certificate (signs the `.pkg`; the keychain calls it
+  "3rd Party Mac Developer Installer"), from Certificates, Identifiers & Profiles on
+  developer.apple.com (or the API). And a **Mac App Store** provisioning profile for
+  `io.github.charliespy.friends` with that Apple Distribution certificate: it lets the app use
+  Sign in with Apple. Keep it outside the repo; it lasts a year, then make a new one.
+- The app's record in App Store Connect needs both platforms (iOS and macOS); it's one app
+  (universal purchase).
 - In `.env.local` at the repo root (git ignores it), next to the Supabase settings:
 
   ```sh
@@ -135,16 +146,26 @@ maintainer wants one. They don't need a Mac release, a tag or a version change.
   APPLE_API_KEY=<key id>
   APPLE_API_ISSUER=<issuer id>            # above the list of keys
   APPLE_API_KEY_PATH=<folder>/AuthKey_<key id>.p8
+  MAC_PROVISIONING_PROFILE=<folder>/<name>.provisionprofile
   ```
 
-**Each build:**
+## A TestFlight build
 
-1. On an up-to-date `main`, with nothing uncommitted: `npm run ios:testflight`. It builds the app for the App Store, signs
-   it, and uploads it. The build number is the time in UTC (`YYYYMMDDHHMMSS`), so each upload is
-   new to Apple; the version is the one in the files.
-2. Apple processes it in 5 to 30 minutes, then it shows in App Store Connect → the app →
-   **TestFlight**. Testers in an **Internal Testing** group get it in the TestFlight app on
-   their iPhone. Internal testing needs no review; a build lasts 90 days.
+Test builds go to TestFlight by hand, whenever the maintainer wants one: they don't need a
+release, a tag or a version change. On a branch or `main`, with nothing uncommitted:
+
+- **Mac:** `npm run mac:appstore`. It builds the app for both Intel and Apple silicon, runs it in
+  the App Sandbox with `src-tauri/AppStore.entitlements` (plus the two entitlements that name the
+  team, filled in from `.env.local`), puts the profile in it, signs it, checks it, wraps it in a
+  signed `.pkg`, and uploads that. `FRIENDS_NO_UPLOAD=1` stops before the upload.
+- **iPhone:** `npm run ios:testflight`. It builds the app for the App Store, signs it, and
+  uploads it.
+
+The build number is the time in UTC (`YYYYMMDDHHMMSS`), so each upload is new to Apple; the
+version is the one in the files. Apple processes it in 5 to 30 minutes, then it shows in App Store
+Connect → the app → **TestFlight**. Testers in an **Internal Testing** group get it in the
+TestFlight app on their Mac or iPhone. Internal testing needs no review; a build lasts 90 days.
+`npm run release:notes -- X.Y.Z --plain` gives text for **What to Test**.
 
 The app uses encryption only to secure its HTTPS connections (to the account server), which is
 exempt from export rules, so it says `ITSAppUsesNonExemptEncryption` is `false` and App Store
@@ -163,18 +184,15 @@ release there is no tag, so the notes come from `[Unreleased]` alone.
 ## When something goes wrong
 
 - **The tag is wrong** (it isn't on the release PR's merge commit, or doesn't match the version
-  in the files): the workflow checks both and stops before publishing, and the tag would block
-  every later `plan`. Only the maintainer deletes it (`git push origin :refs/tags/vX.Y.Z`, then
-  `git tag -d vX.Y.Z`; other clones run `git tag -d vX.Y.Z` too), and then the right commit is
-  tagged as in step 6. This is the one time a tag already on GitHub is removed, and only because
-  nothing was published from it.
-- **The workflow fails before publishing for another reason** (the notes are missing, the build
-  breaks): nothing was published. Fix the cause on `main` with a normal PR,
-  then release the next patch version (`npm run release:plan -- --patch` when the fix is not a
-  `fix:`). Its notes must also carry everything in the unpublished version's section, since
-  nobody has seen it: copy those lines into the new notes. Never move or re-push a tag that is
-  already on GitHub.
-- **The release is published but wrong** (a bad `.dmg`, a mistake in the notes): fix it on `main`
-  and release the next patch version. A typo in the description alone can be edited on the release
-  page; change `CHANGELOG.md` to match in the next PR (`release:verify` for that version then
-  reports the difference, since it reads `CHANGELOG.md` as it was at the tag).
+  in the files): the release workflow fails on it, and the tag would block every later `plan`.
+  If nothing was sent for review from it, only the maintainer deletes it
+  (`git push origin :refs/tags/vX.Y.Z`, then `git tag -d vX.Y.Z`; other clones run
+  `git tag -d vX.Y.Z` too), and then the right commit is tagged as in step 6. This is the one time
+  a tag already on GitHub is removed.
+- **A build is wrong** (it fails on upload, or misbehaves in TestFlight): fix it on `main` with a
+  normal PR, then release the next patch version (`npm run release:plan -- --patch` when the fix
+  is not a `fix:`). Its notes must also carry everything in the version that never reached the App
+  Store, since nobody has seen it: copy those lines into the new notes. Never move or re-push a tag
+  that is already on GitHub.
+- **Apple rejects it in review:** fix what they ask on `main`, and release the next patch version
+  the same way. A rejection about the listing alone (screenshots, description) needs no new build.

@@ -13,16 +13,15 @@
 //       src-tauri/tauri.conf.json, src-tauri/Cargo.toml and Cargo.lock. Refuses a version that
 //       isn't above the last release, and, without --drop-unreleased, refuses when a line under
 //       [Unreleased] isn't in the notes (it would be lost).
-//   node scripts/release.mjs notes <version> [--out <file>] [--check-files]
-//       Prints the CHANGELOG.md section for <version> (the release description). Exits 1 when it
-//       is missing or empty, or (--check-files) when a version file doesn't say <version>. The release workflow publishes exactly this text.
+//   node scripts/release.mjs notes <version> [--out <file>] [--check-files] [--plain]
+//       Prints the CHANGELOG.md section for <version> (the release notes). Exits 1 when it is
+//       missing or empty, or (--check-files) when a version file doesn't say <version>. --plain:
+//       as plain text, for the App Store's What's New and TestFlight's What to Test.
 //   node scripts/release.mjs dry-run
 //       What the release workflow's dry run prints: on a release PR (the files' version has a
-//       CHANGELOG.md section but no tag yet), the description tagging would publish, failing when
-//       it is empty; otherwise the plan (exit 0 even when there is nothing to release).
-//   node scripts/release.mjs verify <vX.Y.Z>
-//       Checks the published GitHub Release: not a draft, exactly one .dmg for that version, a
-//       description equal to the CHANGELOG.md section at that tag. Needs `gh`.
+//       CHANGELOG.md section but no tag yet), its notes, also as the App Store's plain text,
+//       failing when they are empty; otherwise
+//       the plan (exit 0 even when there is nothing to release).
 //
 // Run from anywhere inside the repo; file arguments are relative to the folder you ran it from.
 // The rules themselves are in scripts/release-lib.mjs.
@@ -42,6 +41,7 @@ import {
   nextRelease,
   parseCommit,
   parseVersion,
+  plainNotes,
   sectionBody,
   setCargoLockVersion,
   setCargoTomlVersion,
@@ -147,8 +147,8 @@ function preparedRelease() {
   return !tagged && sectionBody(readChangelog(), version) !== null ? version : null;
 }
 
-// The workflow's dry run: on a release PR (prepared, not tagged), the exact description tagging
-// would publish, failing when it is empty; otherwise the plan, where "nothing to release" is fine.
+// The release workflow's dry run: on a release PR (prepared, not tagged), its notes (also as plain
+// text), failing when they are empty; otherwise the plan, where "nothing to release" is fine.
 function dryRun(argv) {
   const { pos, flags } = parseArgs(argv, []);
   checkFlags(flags, []);
@@ -163,9 +163,11 @@ function dryRun(argv) {
     checkFileVersions(version);
     process.stdout.write(
       `v${version} is prepared (if it is already released, run git fetch --tags first). ` +
-        "Tagging it would publish this description:\n\n",
+        "Its notes:\n\n",
     );
     notes([version]);
+    process.stdout.write("\nAnd as the App Store gets them (What's New):\n\n");
+    notes([version, "--plain"]);
     return;
   }
   plan([], { nothingIsFine: true });
@@ -213,12 +215,7 @@ function plan(argv, { nothingIsFine = false } = {}) {
   process.stdout.write(`${out.join("\n")}\n`);
   if (!next.version) process.exit(nothingIsFine ? 0 : 3);
 
-  // Releases are signed and notarized since v0.1.2, so the draft no longer adds the unsigned note.
-  const notes = draftNotes({
-    unreleased,
-    commits: lastTag ? conventional.map((c) => c.parsed) : [],
-    unsigned: false,
-  });
+  const notes = draftNotes({ unreleased, commits: lastTag ? conventional.map((c) => c.parsed) : [] });
   process.stdout.write(`\nDraft notes for v${next.version} (rewrite into plain words before "prepare"):\n\n${notes}\n`);
   if (flags["--out"]) writeFileSync(userPath(flags["--out"]), `${notes}\n`);
 }
@@ -263,8 +260,8 @@ function prepare(argv) {
 
 function notes(argv) {
   const { pos, flags } = parseArgs(argv, ["--out"]);
-  checkFlags(flags, ["--out", "--check-files"]);
-  if (pos.length !== 1) fail("usage: release.mjs notes <version> [--out <file>] [--check-files]");
+  checkFlags(flags, ["--out", "--check-files", "--plain"]);
+  if (pos.length !== 1) fail("usage: release.mjs notes <version> [--out <file>] [--check-files] [--plain]");
   const version = pos[0].replace(/^v/, "");
   try {
     parseVersion(version);
@@ -274,57 +271,11 @@ function notes(argv) {
   if (flags["--check-files"]) checkFileVersions(version);
   const body = sectionBody(readChangelog(), version);
   if (!body) fail(`CHANGELOG.md has no notes for [${version}]: run "release.mjs prepare" in the release PR`);
-  if (flags["--out"]) writeFileSync(userPath(flags["--out"]), `${body}\n`);
-  else process.stdout.write(`${body}\n`);
+  const text = flags["--plain"] ? plainNotes(body) : body;
+  if (flags["--out"]) writeFileSync(userPath(flags["--out"]), `${text}\n`);
+  else process.stdout.write(`${text}\n`);
 }
 
-function verify(argv) {
-  const { pos, flags } = parseArgs(argv, []);
-  checkFlags(flags, []);
-  let ok = pos.length === 1 && pos[0].startsWith("v");
-  try {
-    if (ok) parseVersion(pos[0].slice(1));
-  } catch {
-    ok = false;
-  }
-  if (!ok) fail("usage: release.mjs verify <vX.Y.Z>");
-  const tag = pos[0];
-  const version = tag.slice(1);
-  let release;
-  try {
-    release = JSON.parse(
-      execFileSync("gh", ["release", "view", tag, "--json", "tagName,isDraft,body,assets,url"], {
-        cwd: root,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      }),
-    );
-  } catch (e) {
-    fail(`no GitHub Release for ${tag} (${String(e.stderr ?? e.message).trim()})`);
-  }
-  const problems = [];
-  if (release.isDraft) problems.push("the release is still a draft");
-  const dmgs = release.assets.filter((a) => a.name.endsWith(".dmg"));
-  if (dmgs.length !== 1) problems.push(`want exactly one .dmg, found ${dmgs.length}`);
-  for (const d of dmgs) {
-    if (!d.name.includes(`_${version}_`)) problems.push(`${d.name} is not named for ${version}`);
-    if (!(d.size > 1_000_000)) problems.push(`${d.name} is only ${d.size} bytes`);
-  }
-  let changelog = null;
-  try {
-    changelog = lf(git(["show", `${tag}:CHANGELOG.md`]));
-  } catch {
-    problems.push(`can't read CHANGELOG.md at ${tag} (fetch the tags first: git fetch --tags)`);
-  }
-  const expected = changelog === null ? null : sectionBody(changelog, version);
-  if (changelog !== null && expected === null) problems.push(`CHANGELOG.md at ${tag} has no [${version}] section`);
-  if (expected === "") problems.push(`the [${version}] section of CHANGELOG.md at ${tag} is empty`);
-  if (expected && lf(release.body).trim() !== expected) {
-    problems.push("the release description differs from the CHANGELOG.md section");
-  }
-  if (problems.length) fail(`${tag} at ${release.url}:\n  - ${problems.join("\n  - ")}`);
-  process.stdout.write(`${tag} is published at ${release.url}: ${dmgs[0].name} (${dmgs[0].size} bytes), and the description matches CHANGELOG.md.\n`);
-}
 
 function localDate() {
   const d = new Date();
@@ -333,8 +284,8 @@ function localDate() {
 }
 
 const [command, ...rest] = process.argv.slice(2);
-const commands = { plan, prepare, notes, verify, "dry-run": dryRun };
+const commands = { plan, prepare, notes, "dry-run": dryRun };
 if (!Object.hasOwn(commands, command)) {
-  fail("usage: release.mjs plan | prepare | notes | verify | dry-run (see the top of scripts/release.mjs)");
+  fail("usage: release.mjs plan | prepare | notes | dry-run (see the top of scripts/release.mjs)");
 }
 commands[command](rest);
