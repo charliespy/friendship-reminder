@@ -1,3 +1,7 @@
+/// The app's own `.env` reader, so the build and the debug builds' fallback read `.env.local` alike.
+#[path = "../crates/friends-account/src/env_file.rs"]
+mod env_file;
+
 /// The account server's settings that get built into the app (read with `option_env!`).
 const SETTINGS: [&str; 2] = ["FRIENDS_SUPABASE_URL", "FRIENDS_SUPABASE_PUBLISHABLE_KEY"];
 
@@ -38,29 +42,9 @@ fn build_in_account_settings() {
         if std::env::var_os(name).is_some() {
             continue;
         }
-        if let Some(value) = setting(&text, name) {
+        // An empty last line (`NAME=`) turns the setting off, as in the shell: nothing is built in.
+        if let Some(value) = env_file::env_file_value(&text, name).filter(|v| !v.is_empty()) {
             println!("cargo:rustc-env={name}={value}");
         }
     }
-}
-
-/// `NAME=value` from a .env file, without quotes; the last line for a name wins.
-fn setting(text: &str, name: &str) -> Option<String> {
-    text.lines()
-        .rev()
-        .filter_map(|line| {
-            let line = line.trim();
-            let line = line.strip_prefix("export ").unwrap_or(line);
-            let (key, value) = line.split_once('=')?;
-            (key.trim() == name).then(|| {
-                let value = value.trim();
-                value
-                    .strip_prefix('"')
-                    .and_then(|v| v.strip_suffix('"'))
-                    .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
-                    .unwrap_or(value)
-                    .to_string()
-            })
-        })
-        .find(|value| !value.is_empty())
 }

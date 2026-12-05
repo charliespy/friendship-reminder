@@ -209,6 +209,43 @@ fn env_files_are_read_with_export_quotes_and_comments() {
     );
 }
 
+/// The app's build script (`src-tauri/build.rs`) includes the same reader to build these settings in,
+/// so these are the lines it once read differently (#177).
+#[test]
+fn env_files_drop_comments_after_values_and_let_an_empty_last_line_win() {
+    assert_eq!(
+        env_file_value("KEY='a' # note", "KEY").as_deref(),
+        Some("a")
+    );
+    assert_eq!(
+        env_file_value("KEY=\"a\" # note", "KEY").as_deref(),
+        Some("a")
+    );
+    assert_eq!(env_file_value("KEY=a # note", "KEY").as_deref(), Some("a"));
+    assert_eq!(env_file_value("KEY=a\nKEY=\n", "KEY").as_deref(), Some(""));
+    assert_eq!(
+        env_file_value("KEY=a\nKEY= # off\n", "KEY").as_deref(),
+        Some("")
+    );
+    assert_eq!(env_file_value("KEY=#abc", "KEY").as_deref(), Some("#abc"));
+    assert_eq!(
+        env_file_value("KEY=a\u{a0}#b", "KEY").as_deref(),
+        Some("a\u{a0}#b")
+    );
+    assert_eq!(env_file_value("KEY=a\t# note", "KEY").as_deref(), Some("a"));
+    assert_eq!(
+        env_file_value("KEY=https://x.supabase.co/#a", "KEY").as_deref(),
+        Some("https://x.supabase.co/#a")
+    );
+    assert_eq!(
+        Config::from_env_file(
+            "FRIENDS_SUPABASE_URL=https://x.supabase.co\nFRIENDS_SUPABASE_URL=\n\
+             FRIENDS_SUPABASE_PUBLISHABLE_KEY=sb_publishable_1\n"
+        ),
+        None
+    );
+}
+
 #[test]
 fn a_keychain_read_that_outlasts_a_sign_in_and_out_is_dropped() {
     let keychain = Keychain::default();
