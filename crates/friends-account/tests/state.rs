@@ -224,6 +224,15 @@ fn env_files_drop_comments_after_values_and_let_an_empty_last_line_win() {
     assert_eq!(env_file_value("KEY=a # note", "KEY").as_deref(), Some("a"));
     assert_eq!(env_file_value("KEY=a\nKEY=\n", "KEY").as_deref(), Some(""));
     assert_eq!(
+        env_file_value("KEY=a\nKEY= # off\n", "KEY").as_deref(),
+        Some("")
+    );
+    assert_eq!(env_file_value("KEY=a\t# note", "KEY").as_deref(), Some("a"));
+    assert_eq!(
+        env_file_value("KEY=https://x.supabase.co/#a", "KEY").as_deref(),
+        Some("https://x.supabase.co/#a")
+    );
+    assert_eq!(
         Config::from_env_file(
             "FRIENDS_SUPABASE_URL=https://x.supabase.co\nFRIENDS_SUPABASE_URL=\n\
              FRIENDS_SUPABASE_PUBLISHABLE_KEY=sb_publishable_1\n"
