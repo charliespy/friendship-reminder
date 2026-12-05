@@ -1,5 +1,5 @@
 /** Preferences › People: add, edit, mark done and delete the people Friendship Reminder reminds you about. */
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, type IsoDate, type Person, type View } from "./api";
 import { Avatar } from "./components/Avatar";
 import { GoneNotice } from "./components/GoneNotice";
@@ -64,6 +64,8 @@ function PersonForm({
   // Under the field the error is about, when the core says.
   const errors = useFieldErrors(FORM_FIELDS, error);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // Cancel on the delete question sends focus back to Delete…, which comes back in its place.
+  const backToDelete = useRef(false);
   // A save can finish after the form was closed another way (e.g. Edit on someone else); then
   // there's nothing left to close, and no focus to send back.
   const mounted = useRef(true);
@@ -173,11 +175,20 @@ function PersonForm({
       </div>
       {errors.rest}
       {confirmingDelete ? (
-        <div className="form-actions confirm-actions" role="group" aria-label={`Delete ${opened.name}`}>
+        // Its own key, so its buttons are new ones (autoFocus runs) and not the form's, reused.
+        <div key="confirm" className="form-actions confirm-actions" role="group" aria-label={`Delete ${opened.name}`}>
           <span className="confirm-text">
             <strong>Delete {opened.name}?</strong> This can't be undone.
           </span>
-          <button type="button" className="btn btn-quiet" autoFocus onClick={() => setConfirmingDelete(false)}>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            autoFocus
+            onClick={() => {
+              backToDelete.current = true;
+              setConfirmingDelete(false);
+            }}
+          >
             Cancel
           </button>
           <button
@@ -190,9 +201,19 @@ function PersonForm({
           </button>
         </div>
       ) : (
-        <div className="form-actions">
+        <div key="actions" className="form-actions">
           {onDelete && (
-            <button type="button" className="btn btn-quiet btn-destructive" onClick={() => setConfirmingDelete(true)}>
+            <button
+              type="button"
+              className="btn btn-quiet btn-destructive"
+              ref={(el) => {
+                if (el && backToDelete.current) {
+                  backToDelete.current = false;
+                  el.focus();
+                }
+              }}
+              onClick={() => setConfirmingDelete(true)}
+            >
               Delete…
             </button>
           )}
@@ -332,6 +353,9 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [confirming, setConfirming] = useState(false);
+  // Cancel on the delete question sends focus back to Delete selected…, which comes back in its place.
+  const backToDeleteChosen = useRef(false);
+  const selectionBar = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const del = useAction();
 
@@ -495,12 +519,26 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
     }
   });
 
+  /** Close the delete question; if focus was on it (Cancel, or Cmd+A there), it goes back to Delete selected…. */
+  // Not while a delete runs: it empties the selection and disables that button, and focus then goes
+  // to the next person's row instead (returnFocus).
+  const closeQuestion = () => {
+    if (confirming && !del.busy && selectionBar.current?.contains(document.activeElement)) {
+      backToDeleteChosen.current = true;
+    }
+    setConfirming(false);
+  };
+  // Delete selected… didn't come back (Select mode ended in the same update): don't move focus later.
+  useEffect(() => {
+    if (!confirming) backToDeleteChosen.current = false;
+  });
+
   const select = (id: number, on: boolean) => {
     const next = kept();
     if (on) next.add(id);
     else next.delete(id);
     setSelected(next);
-    setConfirming(false);
+    closeQuestion();
     del.setError(null);
   };
 
@@ -511,7 +549,7 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
       else next.delete(p.id);
     }
     setSelected(next);
-    setConfirming(false);
+    closeQuestion();
     del.setError(null);
   };
 
@@ -746,23 +784,28 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
       )}
 
       {selecting && (
-        <div className="selection-bar" role="region" aria-label="Selected people">
+        <div ref={selectionBar} className="selection-bar" role="region" aria-label="Selected people">
           <span className="count">{chosen.length === 0 ? "None selected" : `${chosen.length} selected`}</span>
+          {/* Each with its own key, so the question's buttons are new ones (autoFocus runs) and not the bar's, reused. */}
           {confirming ? (
-            <>
+            <Fragment key="confirm">
               <span className="confirm-text">
                 <strong>Delete {chosen.length === 1 ? "1 person" : `${chosen.length} people`}?</strong> This can't be
                 undone.
               </span>
-              <button className="btn btn-quiet btn-sm" autoFocus onClick={() => setConfirming(false)}>
+              <button
+                className="btn btn-quiet btn-sm"
+                autoFocus
+                onClick={closeQuestion}
+              >
                 Cancel
               </button>
               <button className="btn btn-danger btn-sm" disabled={del.busy} onClick={deleteChosen}>
                 Delete
               </button>
-            </>
+            </Fragment>
           ) : (
-            <>
+            <Fragment key="actions">
               <button
                 className="btn btn-quiet btn-sm"
                 disabled={people.length === 0}
@@ -773,11 +816,21 @@ function People({ view, shown = null, focusAdd = 0 }: { view: View; shown?: Show
               <button
                 className="btn btn-outline btn-sm"
                 disabled={chosen.length === 0}
+                ref={(el) => {
+                  if (el && backToDeleteChosen.current) {
+                    backToDeleteChosen.current = false;
+                    // Disabled when the search now hides everyone ticked: then the bar's first button, else Done.
+                    (el.disabled
+                      ? (el.parentElement?.querySelector<HTMLElement>(".btn:enabled") ?? selectButton.current)
+                      : el
+                    )?.focus();
+                  }
+                }}
                 onClick={() => setConfirming(true)}
               >
                 Delete selected…
               </button>
-            </>
+            </Fragment>
           )}
           {del.error && (
             <p className="error" role="alert">
