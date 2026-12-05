@@ -136,7 +136,7 @@ fn a_done_whose_frequency_changed_since_cant_be_undone() {
     let mut app = app("frequency-changed");
     let id = add(&mut app, "Ada", "2026-07-01");
     let token = done(&mut app, json!({"id": id}));
-    let last = app.data().person(id).unwrap().last_connected;
+    let after_done = app.data().person(id).unwrap().clone();
     // Only How often changed: the edit form leaves the last time in touch out.
     app.call(
         "update_person",
@@ -145,8 +145,9 @@ fn a_done_whose_frequency_changed_since_cant_be_undone() {
     )
     .unwrap();
     let now = app.data().person(id).unwrap().clone();
-    assert_eq!(now.last_connected, last);
+    assert_eq!(now.last_connected, after_done.last_connected);
     assert_eq!(now.frequency_days, 90);
+    assert_ne!(now.next_target, after_done.next_target);
     let err = undo(&mut app, token).unwrap_err();
     assert_eq!(err.kind, ErrorKind::Invalid);
     assert_eq!(
