@@ -1,0 +1,25 @@
+//! Reading a `.env` file. This file uses nothing outside the standard library, because the app's
+//! build script (`src-tauri/build.rs`) includes it too: the settings built into the app and the
+//! debug builds' fallback then read `.env.local` the same way.
+
+/// The value of `key` in a `.env` file: `KEY=value`, optionally after `export`, optionally quoted, with
+/// `#` comments on their own line or after an unquoted value. The last one wins, as when the shell
+/// reads the file (`. ./.env.local`).
+pub fn env_file_value(text: &str, key: &str) -> Option<String> {
+    text.lines().rev().find_map(|line| {
+        let line = line.trim();
+        let line = line.strip_prefix("export ").unwrap_or(line);
+        let (k, v) = line.split_once('=')?;
+        if k.trim() != key {
+            return None;
+        }
+        let v = v.trim();
+        let quoted = ['"', '\''].into_iter().find_map(|q| {
+            v.strip_prefix(q)
+                .and_then(|rest| rest.split_once(q))
+                .map(|(inner, _)| inner)
+        });
+        let value = quoted.unwrap_or_else(|| v.split(" #").next().unwrap_or(v).trim());
+        Some(value.to_string())
+    })
+}
